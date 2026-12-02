@@ -35,6 +35,7 @@ class DocumentRecord(Base):
     file_sha256: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     file_size: Mapped[int] = mapped_column(Integer, nullable=False)
     mime_type: Mapped[str | None] = mapped_column(String(100))
+    storage_path: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(
         String(30), nullable=False, default="uploaded"
     )
@@ -160,4 +161,3 @@ class ValidationIssueRecord(Base):
     invoice_record: Mapped["InvoiceRecord"] = relationship(
         back_populates="validation_issues"
     )
-

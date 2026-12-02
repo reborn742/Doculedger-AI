@@ -166,6 +166,79 @@ class DocumentService:
             mime_type=mime_type,
         )
 
+    def register_upload(
+        self,
+        session: Session,
+        filename: str,
+        file_bytes: bytes,
+        storage_path: str,
+        mime_type: str | None = None,
+    ) -> DocumentServiceResult:
+        """
+        Register an uploaded file without processing it.
+
+        This interface is intended for asynchronous API uploads.
+        The API stores the original file before calling this method.
+        """
+
+        safe_filename = self._safe_filename(filename)
+
+        self._validate_file_bytes(file_bytes)
+        self._validate_extension(safe_filename)
+
+        if not storage_path or not storage_path.strip():
+            raise ValueError("A storage path is required.")
+
+        file_hash = self.repository.calculate_sha256(file_bytes)
+
+        duplicates = self.repository.find_duplicate_files(
+            session=session,
+            file_sha256=file_hash,
+        )
+
+        if duplicates:
+            duplicate_ids = [
+                record.id for record in duplicates
+            ]
+
+            return DocumentServiceResult(
+                status="duplicate_file",
+                filename=safe_filename,
+                duplicate_document_id=duplicate_ids[0],
+                duplicate_document_ids=duplicate_ids,
+                errors=[
+                    "This file has already been uploaded."
+                ],
+                processing_result={
+                    "success": False,
+                    "duplicate": True,
+                },
+            )
+
+        resolved_mime_type = (
+            mime_type
+            or mimetypes.guess_type(safe_filename)[0]
+        )
+
+        document = self.repository.create_document(
+            session=session,
+            filename=safe_filename,
+            file_sha256=file_hash,
+            file_size=len(file_bytes),
+            mime_type=resolved_mime_type,
+            storage_path=storage_path,
+        )
+
+        return DocumentServiceResult(
+            status="queued",
+            document_id=document.id,
+            filename=safe_filename,
+            processing_result={
+                "success": True,
+                "queued": True,
+            },
+        )
+
     def reprocess(
         self,
         session: Session,
@@ -175,6 +248,48 @@ class DocumentService:
         return self.reprocess_document(
             session=session,
             document_id=document_id,
+            file_bytes=file_bytes,
+        )
+
+    def process_registered_document(
+        self,
+        session: Session,
+        document_id: int,
+        file_bytes: bytes,
+    ) -> DocumentServiceResult:
+        """
+        Process a previously registered document.
+
+        The supplied bytes must match the original upload exactly.
+        This method is intended to be called by a background worker
+        using its own database session.
+        """
+
+        self._validate_file_bytes(file_bytes)
+
+        document = session.get(
+            DocumentRecord,
+            document_id,
+        )
+
+        if document is None:
+            raise ValueError(
+                f"Document with ID {document_id} does not exist."
+            )
+
+        supplied_hash = self.repository.calculate_sha256(
+            file_bytes
+        )
+
+        if supplied_hash.lower() != document.file_sha256.lower():
+            raise ValueError(
+                "The supplied file does not match the original upload."
+            )
+
+        return self._process_existing_document(
+            session=session,
+            document=document,
+            filename=document.filename,
             file_bytes=file_bytes,
         )
 
@@ -558,7 +673,7 @@ class DocumentService:
                 temporary_path.unlink(missing_ok=True)
 
     # ---------------------------------------------------------
-    # Upload
+    # Synchronous upload
     # ---------------------------------------------------------
 
     def process_upload(

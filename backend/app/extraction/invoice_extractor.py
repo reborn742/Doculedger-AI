@@ -246,14 +246,15 @@ class InvoiceExtractor:
         cleaned = value.strip()
 
         cleaned = re.sub(
-            r"^(?:BDT|USD|EUR|GBP|INR|Tk\.?|৳)\s*",
+            r"^(?:BDT|USD|EUR|GBP|INR|Tk\.?|αº│)\s*",
             "",
             cleaned,
             flags=re.IGNORECASE,
         )
 
         cleaned = cleaned.replace(",", "")
-        cleaned = cleaned.replace("৳", "").strip()
+        cleaned = cleaned.replace(chr(8364), '')
+        cleaned = cleaned.replace("αº│", "").strip()
 
         if cleaned.startswith("(") and cleaned.endswith(")"):
             cleaned = "-" + cleaned[1:-1].strip()
@@ -353,15 +354,17 @@ class InvoiceExtractor:
                 if match:
                     return currency, line.strip(), False
 
-            if re.search(r"\bBDT\b|\bTk\.?\b|৳", line, re.IGNORECASE):
+            if re.search(r"\bBDT\b|\bTk\.?\b|αº│", line, re.IGNORECASE):
                 return "BDT", line.strip(), False
 
-            if "€" in line:
+            if "Γé¼" in line:
                 return "EUR", line.strip(), False
 
-            if "£" in line:
+            if "┬ú" in line:
                 return "GBP", line.strip(), False
 
+            if any(ord(char) == 8364 for char in line):
+                return "EUR", line.strip(), False
             if "$" in line:
                 return None, line.strip(), True
 

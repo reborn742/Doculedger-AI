@@ -61,6 +61,7 @@ class DocumentRepository:
         file_sha256: str,
         file_size: int,
         mime_type: str | None = None,
+        storage_path: str | None = None,
     ) -> DocumentRecord:
         """Register an uploaded document."""
 
@@ -81,6 +82,7 @@ class DocumentRepository:
             file_sha256=file_sha256.lower(),
             file_size=file_size,
             mime_type=mime_type,
+            storage_path=storage_path,
             status="uploaded",
         )
 
@@ -253,8 +255,8 @@ class DocumentRepository:
         invoice_record_id: int,
     ) -> list[InvoiceRecord]:
         """
-        Find earlier or later records with the same normalized supplier
-        and invoice number. Missing identifiers are not treated as matches.
+        Find records with the same normalized supplier and invoice number.
+        Missing identifiers are not treated as matches.
         """
 
         target = session.get(InvoiceRecord, invoice_record_id)

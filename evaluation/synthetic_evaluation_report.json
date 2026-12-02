@@ -1,0 +1,262 @@
+{
+  "summary": {
+    "dataset_type": "synthetic controlled benchmark",
+    "dataset_size": 3,
+    "document_processing_success_rate": 1.0,
+    "document_processing_failure_rate": 0.0,
+    "fully_correct_document_rate": 1.0,
+    "field_level_exact_match_accuracy": 1.0,
+    "correct_fields": 27,
+    "evaluated_fields": 27,
+    "mean_processing_and_extraction_time_seconds": 0.029616666666666666,
+    "median_processing_and_extraction_time_seconds": 0.029257,
+    "timing_scope": "PDF creation excluded; document processing and invoice extraction included",
+    "input_scope": "Three generated digital-text PDFs; OCR, images, spreadsheets, and real-world documents are not evaluated",
+    "extractor_type": "rule-based regular-expression extraction"
+  },
+  "documents": [
+    {
+      "filename": "synthetic_invoice_001.pdf",
+      "document_type": "pdf",
+      "processing_success": true,
+      "page_count": 1,
+      "extraction_method": "digital_text",
+      "processing_and_extraction_time_seconds": 0.034366,
+      "correct_fields": 9,
+      "evaluated_fields": 9,
+      "field_accuracy": 1.0,
+      "all_expected_fields_correct": true,
+      "field_results": {
+        "invoice_number": {
+          "expected": "INV-2026-101",
+          "actual": "INV-2026-101",
+          "correct": true
+        },
+        "invoice_date": {
+          "expected": "2026-12-01",
+          "actual": "2026-12-01",
+          "correct": true
+        },
+        "supplier_name": {
+          "expected": "ABC Traders",
+          "actual": "ABC Traders",
+          "correct": true
+        },
+        "customer_name": {
+          "expected": "XYZ Corporation",
+          "actual": "XYZ Corporation",
+          "correct": true
+        },
+        "subtotal": {
+          "expected": "1000.00",
+          "actual": "1000.00",
+          "correct": true
+        },
+        "tax": {
+          "expected": "150.00",
+          "actual": "150.00",
+          "correct": true
+        },
+        "total": {
+          "expected": "1150.00",
+          "actual": "1150.00",
+          "correct": true
+        },
+        "currency": {
+          "expected": "BDT",
+          "actual": "BDT",
+          "correct": true
+        },
+        "line_items": {
+          "expected": [
+            {
+              "description": "Paper A4",
+              "quantity": "10",
+              "unit_price": "100.00",
+              "amount": "1000.00"
+            }
+          ],
+          "actual": [
+            {
+              "description": "Paper A4",
+              "quantity": "10",
+              "unit_price": "100.00",
+              "amount": "1000.00"
+            }
+          ],
+          "correct": true
+        }
+      },
+      "missing_fields": [],
+      "uncertain_fields": [],
+      "warnings": [],
+      "processing_errors": []
+    },
+    {
+      "filename": "synthetic_invoice_002.pdf",
+      "document_type": "pdf",
+      "processing_success": true,
+      "page_count": 1,
+      "extraction_method": "digital_text",
+      "processing_and_extraction_time_seconds": 0.029257,
+      "correct_fields": 9,
+      "evaluated_fields": 9,
+      "field_accuracy": 1.0,
+      "all_expected_fields_correct": true,
+      "field_results": {
+        "invoice_number": {
+          "expected": "INV-2026-102",
+          "actual": "INV-2026-102",
+          "correct": true
+        },
+        "invoice_date": {
+          "expected": "2026-12-15",
+          "actual": "2026-12-15",
+          "correct": true
+        },
+        "supplier_name": {
+          "expected": "Northwind Supplies",
+          "actual": "Northwind Supplies",
+          "correct": true
+        },
+        "customer_name": {
+          "expected": "Contoso Ltd",
+          "actual": "Contoso Ltd",
+          "correct": true
+        },
+        "subtotal": {
+          "expected": "900.00",
+          "actual": "900.00",
+          "correct": true
+        },
+        "tax": {
+          "expected": "135.00",
+          "actual": "135.00",
+          "correct": true
+        },
+        "total": {
+          "expected": "1035.00",
+          "actual": "1035.00",
+          "correct": true
+        },
+        "currency": {
+          "expected": "BDT",
+          "actual": "BDT",
+          "correct": true
+        },
+        "line_items": {
+          "expected": [
+            {
+              "description": "Printer Ink",
+              "quantity": "2",
+              "unit_price": "450.00",
+              "amount": "900.00"
+            }
+          ],
+          "actual": [
+            {
+              "description": "Printer Ink",
+              "quantity": "2",
+              "unit_price": "450.00",
+              "amount": "900.00"
+            }
+          ],
+          "correct": true
+        }
+      },
+      "missing_fields": [],
+      "uncertain_fields": [],
+      "warnings": [],
+      "processing_errors": []
+    },
+    {
+      "filename": "synthetic_invoice_003.pdf",
+      "document_type": "pdf",
+      "processing_success": true,
+      "page_count": 1,
+      "extraction_method": "digital_text",
+      "processing_and_extraction_time_seconds": 0.025227,
+      "correct_fields": 9,
+      "evaluated_fields": 9,
+      "field_accuracy": 1.0,
+      "all_expected_fields_correct": true,
+      "field_results": {
+        "invoice_number": {
+          "expected": "INV-2026-103",
+          "actual": "INV-2026-103",
+          "correct": true
+        },
+        "invoice_date": {
+          "expected": "2026-12-20",
+          "actual": "2026-12-20",
+          "correct": true
+        },
+        "supplier_name": {
+          "expected": "Delta Office Mart",
+          "actual": "Delta Office Mart",
+          "correct": true
+        },
+        "customer_name": {
+          "expected": "Example Services",
+          "actual": "Example Services",
+          "correct": true
+        },
+        "subtotal": {
+          "expected": "650.00",
+          "actual": "650.00",
+          "correct": true
+        },
+        "tax": {
+          "expected": "97.50",
+          "actual": "97.50",
+          "correct": true
+        },
+        "total": {
+          "expected": "747.50",
+          "actual": "747.50",
+          "correct": true
+        },
+        "currency": {
+          "expected": "BDT",
+          "actual": "BDT",
+          "correct": true
+        },
+        "line_items": {
+          "expected": [
+            {
+              "description": "Notebook",
+              "quantity": "5",
+              "unit_price": "80.00",
+              "amount": "400.00"
+            },
+            {
+              "description": "Pen Set",
+              "quantity": "2",
+              "unit_price": "125.00",
+              "amount": "250.00"
+            }
+          ],
+          "actual": [
+            {
+              "description": "Notebook",
+              "quantity": "5",
+              "unit_price": "80.00",
+              "amount": "400.00"
+            },
+            {
+              "description": "Pen Set",
+              "quantity": "2",
+              "unit_price": "125.00",
+              "amount": "250.00"
+            }
+          ],
+          "correct": true
+        }
+      },
+      "missing_fields": [],
+      "uncertain_fields": [],
+      "warnings": [],
+      "processing_errors": []
+    }
+  ]
+}
