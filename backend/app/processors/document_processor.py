@@ -7,9 +7,11 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Literal
 
+import cv2
+import numpy as np
 import pymupdf
 import pytesseract
-from PIL import Image, ImageOps
+from PIL import Image
 from pytesseract import TesseractNotFoundError
 
 
@@ -21,6 +23,21 @@ SUPPORTED_EXTENSIONS = {
     ".tif",
     ".tiff",
 }
+
+SUPPORTED_OCR_LANGUAGES = (
+    "eng",
+    "spa",
+    "fra",
+    "por",
+    "deu",
+    "ita",
+    "nld",
+    "ara",
+    "ben",
+    "chi_sim",
+)
+
+DEFAULT_OCR_LANGUAGE = "+".join(SUPPORTED_OCR_LANGUAGES)
 
 ExtractionMethod = Literal["digital_text", "ocr"]
 
@@ -74,7 +91,7 @@ class DocumentProcessor:
 
     def __init__(
         self,
-        ocr_language: str = "eng",
+        ocr_language: str | None = None,
         dpi: int = 250,
         min_digital_text_chars: int = 20,
     ) -> None:
@@ -97,10 +114,40 @@ class DocumentProcessor:
                 "Minimum digital text character count cannot be negative."
             )
 
+        if ocr_language is None:
+            ocr_language = os.environ.get(
+                "DOCULEDGER_OCR_LANGUAGES",
+                DEFAULT_OCR_LANGUAGE,
+            )
+
         if not isinstance(ocr_language, str) or not ocr_language.strip():
             raise ValueError("OCR language must be a non-empty string.")
 
-        self.ocr_language = ocr_language.strip()
+        selected_languages = [
+            language.strip()
+            for language in ocr_language.split("+")
+        ]
+
+        if (
+            not selected_languages
+            or any(not language for language in selected_languages)
+        ):
+            raise ValueError("OCR language configuration is invalid.")
+
+        unsupported = (
+            set(selected_languages) - set(SUPPORTED_OCR_LANGUAGES)
+        )
+
+        if unsupported:
+            raise ValueError(
+                "Unsupported OCR language(s): "
+                + ", ".join(sorted(unsupported))
+            )
+
+        if len(selected_languages) != len(set(selected_languages)):
+            raise ValueError("Duplicate OCR languages are not allowed.")
+
+        self.ocr_language = "+".join(selected_languages)
         self.dpi = dpi
         self.min_digital_text_chars = min_digital_text_chars
 
@@ -200,11 +247,31 @@ class DocumentProcessor:
 
         return result
 
-    def _ocr_image(self, image: Image.Image) -> str:
-        """Prepare an image and extract text using Tesseract."""
+    @staticmethod
+    def _preprocess_ocr_image(image: Image.Image) -> Image.Image:
+        """Apply grayscale and CLAHE contrast enhancement before OCR."""
 
-        processed_image = ImageOps.grayscale(image)
-        processed_image = ImageOps.autocontrast(processed_image)
+        rgb_image = image.convert("RGB")
+        image_array = np.asarray(rgb_image)
+
+        grayscale = cv2.cvtColor(
+            image_array,
+            cv2.COLOR_RGB2GRAY,
+        )
+
+        clahe = cv2.createCLAHE(
+            clipLimit=2.0,
+            tileGridSize=(8, 8),
+        )
+
+        enhanced = clahe.apply(grayscale)
+
+        return Image.fromarray(enhanced)
+
+    def _ocr_image(self, image: Image.Image) -> str:
+        """Preprocess an image and extract text using configured languages."""
+
+        processed_image = self._preprocess_ocr_image(image)
 
         return pytesseract.image_to_string(
             processed_image,

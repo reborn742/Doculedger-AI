@@ -7,6 +7,7 @@ from app.extraction.invoice_models import (
     InvoiceData,
     InvoiceExtractionResult,
     InvoiceLineItem,
+    InvoiceTaxBreakdown,
 )
 from app.validation.invoice_validator import InvoiceValidator
 
@@ -43,9 +44,7 @@ def make_extraction(
 
 
 def test_valid_invoice_passes_all_checks():
-    extraction = make_extraction()
-
-    result = InvoiceValidator().validate(extraction)
+    result = InvoiceValidator().validate(make_extraction())
 
     assert result.is_valid is True
     assert result.requires_review is False
@@ -60,9 +59,7 @@ def test_missing_required_fields_require_review():
         total=Decimal("500.00"),
     )
 
-    result = InvoiceValidator().validate(
-        make_extraction(invoice)
-    )
+    result = InvoiceValidator().validate(make_extraction(invoice))
 
     assert result.is_valid is True
     assert result.requires_review is True
@@ -107,9 +104,7 @@ def test_subtotal_tax_total_mismatch_is_an_error():
         total=Decimal("1200.00"),
     )
 
-    result = InvoiceValidator().validate(
-        make_extraction(invoice)
-    )
+    result = InvoiceValidator().validate(make_extraction(invoice))
 
     mismatch = [
         issue
@@ -156,9 +151,7 @@ def test_line_item_sum_mismatch_requires_review():
         ],
     )
 
-    result = InvoiceValidator().validate(
-        make_extraction(invoice)
-    )
+    result = InvoiceValidator().validate(make_extraction(invoice))
 
     mismatch = [
         issue
@@ -184,9 +177,7 @@ def test_line_item_quantity_price_mismatch_is_flagged():
         ],
     )
 
-    result = InvoiceValidator().validate(
-        make_extraction(invoice)
-    )
+    result = InvoiceValidator().validate(make_extraction(invoice))
 
     mismatch = [
         issue
@@ -204,9 +195,7 @@ def test_negative_monetary_amount_requires_review():
         subtotal=Decimal("-100.00"),
     )
 
-    result = InvoiceValidator().validate(
-        make_extraction(invoice)
-    )
+    result = InvoiceValidator().validate(make_extraction(invoice))
 
     negative_issues = [
         issue
@@ -233,9 +222,7 @@ def test_non_positive_line_item_quantity_is_flagged():
         ],
     )
 
-    result = InvoiceValidator().validate(
-        make_extraction(invoice)
-    )
+    result = InvoiceValidator().validate(make_extraction(invoice))
 
     assert any(
         issue.code == "non_positive_quantity"
@@ -249,9 +236,7 @@ def test_missing_tax_skips_total_arithmetic_check():
         total=Decimal("1000.00"),
     )
 
-    result = InvoiceValidator().validate(
-        make_extraction(invoice)
-    )
+    result = InvoiceValidator().validate(make_extraction(invoice))
 
     assert not any(
         issue.code == "invoice_total_mismatch"
@@ -271,9 +256,7 @@ def test_empty_line_items_require_review():
         line_items=[],
     )
 
-    result = InvoiceValidator().validate(
-        make_extraction(invoice)
-    )
+    result = InvoiceValidator().validate(make_extraction(invoice))
 
     assert any(
         issue.code == "missing_required_field"
@@ -295,9 +278,7 @@ def test_validator_does_not_modify_invoice_values():
 
 
 def test_validation_result_is_json_serializable():
-    extraction = make_extraction()
-
-    result = InvoiceValidator().validate(extraction)
+    result = InvoiceValidator().validate(make_extraction())
     data = result.to_dict()
 
     assert isinstance(data, dict)
@@ -320,3 +301,183 @@ def test_invalid_tolerance_type_is_rejected():
 def test_negative_tolerance_is_rejected():
     with pytest.raises(ValueError):
         InvoiceValidator(tolerance=Decimal("-0.01"))
+
+
+# New financial-validation regression tests.
+
+
+def test_invoice_total_accounts_for_discount_and_shipping():
+    invoice = InvoiceData(
+        subtotal=Decimal("1000.00"),
+        discount=Decimal("100.00"),
+        shipping=Decimal("50.00"),
+        tax=Decimal("142.50"),
+        total=Decimal("1092.50"),
+    )
+
+    result = InvoiceValidator().validate(make_extraction(invoice))
+
+    assert not any(
+        issue.code == "invoice_total_mismatch"
+        for issue in result.issues
+    )
+    assert (
+        "subtotal_discount_shipping_tax_equals_total"
+        in result.checks_passed
+    )
+
+
+def test_invoice_total_mismatch_accounts_for_discount_and_shipping():
+    invoice = InvoiceData(
+        subtotal=Decimal("1000.00"),
+        discount=Decimal("100.00"),
+        shipping=Decimal("50.00"),
+        tax=Decimal("142.50"),
+        total=Decimal("1100.00"),
+    )
+
+    result = InvoiceValidator().validate(make_extraction(invoice))
+
+    assert any(
+        issue.code == "invoice_total_mismatch"
+        and issue.severity == "error"
+        for issue in result.issues
+    )
+    assert result.is_valid is False
+
+
+def test_line_total_is_preferred_over_legacy_amount():
+    invoice = InvoiceData(
+        subtotal=Decimal("500.00"),
+        line_items=[
+            InvoiceLineItem(
+                description="Paper",
+                quantity=Decimal("5"),
+                unit_price=Decimal("100.00"),
+                amount=Decimal("1000.00"),
+                line_total=Decimal("500.00"),
+            )
+        ],
+    )
+
+    result = InvoiceValidator().validate(make_extraction(invoice))
+
+    assert not any(
+        issue.code == "line_items_subtotal_mismatch"
+        for issue in result.issues
+    )
+    assert "line_items_sum_equals_subtotal" in result.checks_passed
+
+
+def test_line_item_discount_and_tax_skip_ambiguous_arithmetic():
+    invoice = InvoiceData(
+        subtotal=Decimal("450.00"),
+        line_items=[
+            InvoiceLineItem(
+                description="Product",
+                quantity=Decimal("5"),
+                unit_price=Decimal("100.00"),
+                discount=Decimal("50.00"),
+                tax_amount=Decimal("0.00"),
+                line_total=Decimal("450.00"),
+            )
+        ],
+    )
+
+    result = InvoiceValidator().validate(make_extraction(invoice))
+
+    assert not any(
+        issue.code == "line_item_calculation_mismatch"
+        for issue in result.issues
+    )
+    assert not any(
+        issue.code == "line_items_subtotal_mismatch"
+        for issue in result.issues
+    )
+
+
+def test_multiple_tax_rates_are_summed_before_comparison():
+    invoice = InvoiceData(
+        subtotal=Decimal("100.00"),
+        tax=Decimal("15.00"),
+        total=Decimal("115.00"),
+        tax_breakdown=[
+            InvoiceTaxBreakdown(
+                tax_rate=Decimal("5"),
+                taxable_base=Decimal("50.00"),
+                tax_amount=Decimal("2.50"),
+            ),
+            InvoiceTaxBreakdown(
+                tax_rate=Decimal("10"),
+                taxable_base=Decimal("50.00"),
+                tax_amount=Decimal("5.00"),
+            ),
+            InvoiceTaxBreakdown(
+                tax_rate=Decimal("7.5"),
+                taxable_base=Decimal("100.00"),
+                tax_amount=Decimal("7.50"),
+            ),
+        ],
+    )
+
+    result = InvoiceValidator().validate(make_extraction(invoice))
+
+    # All breakdown amounts sum to 15.00.
+    assert not any(
+        issue.code == "tax_breakdown_mismatch"
+        for issue in result.issues
+    )
+    assert "tax_breakdown_sum_equals_invoice_tax" in result.checks_passed
+
+
+def test_incomplete_tax_breakdown_skips_comparison():
+    invoice = InvoiceData(
+        tax=Decimal("15.00"),
+        tax_breakdown=[
+            InvoiceTaxBreakdown(
+                tax_rate=Decimal("5"),
+                taxable_base=Decimal("50.00"),
+                tax_amount=Decimal("2.50"),
+            ),
+            InvoiceTaxBreakdown(
+                tax_rate=Decimal("10"),
+                taxable_base=Decimal("50.00"),
+                tax_amount=None,
+            ),
+        ],
+    )
+
+    result = InvoiceValidator().validate(make_extraction(invoice))
+
+    assert not any(
+        issue.code == "tax_breakdown_mismatch"
+        for issue in result.issues
+    )
+
+
+def test_tax_breakdown_mismatch_requires_review():
+    invoice = InvoiceData(
+        tax=Decimal("16.00"),
+        tax_breakdown=[
+            InvoiceTaxBreakdown(
+                tax_rate=Decimal("5"),
+                taxable_base=Decimal("100.00"),
+                tax_amount=Decimal("5.00"),
+            ),
+            InvoiceTaxBreakdown(
+                tax_rate=Decimal("10"),
+                taxable_base=Decimal("100.00"),
+                tax_amount=Decimal("10.00"),
+            ),
+        ],
+    )
+
+    result = InvoiceValidator().validate(make_extraction(invoice))
+
+    assert any(
+        issue.code == "tax_breakdown_mismatch"
+        and issue.severity == "warning"
+        for issue in result.issues
+    )
+    assert result.is_valid is True
+    assert result.requires_review is True

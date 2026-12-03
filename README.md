@@ -1,206 +1,97 @@
-# DocuLedger AI
+# Evaluation
 
-Document Intelligence and Invoice Verification Prototype
+## Evaluation status
 
-DocuLedger AI is an assessment prototype for ingesting business documents, extracting invoice information, validating extracted records, comparing invoices across documents, and exposing the results through a REST API and React interface.
+A controlled synthetic evaluation has been completed using three generated digital-text PDF invoices.
 
-> **Status and scope:** This repository demonstrates a working prototype. It is not a production-ready accounting or financial system. Extraction and validation results require human review.
+This benchmark measures the current `DocumentProcessor` and rule-based `InvoiceExtractor` pipeline. It is a reproducible functional benchmark, not a representative real-world accuracy study.
 
-## Features implemented
+### Latest completed synthetic benchmark
 
-### Document ingestion and processing
-
-Supported input formats:
-
-- PDF
-- JPG / JPEG
-- PNG
-- TIFF
-- XLSX
-- XLS
-- CSV
-
-The processing components support digital PDF text extraction, OCR for scanned PDFs and images using Tesseract, multi-page PDF processing, multi-frame TIFF processing, and spreadsheet parsing across worksheets.
-
-### Invoice extraction
-
-The extraction data model represents:
-
-- Invoice number and date
-- Supplier and customer
-- Subtotal, tax, total, and currency
-- Line items
-
-**Important implementation disclosure:** The current `invoice_extractor.py` implementation is rule/regular-expression based. An LLM/Ollama extraction integration is not part of the current verified working pipeline. Do not describe the current extractor as LLM-powered.
-
-### Validation and cross-document verification
-
-The validation layer checks missing or invalid fields, numeric inconsistencies, duplicate invoice records, and conditions requiring manual review.
-
-Cross-document verification supports:
-
-- PDF-to-PDF comparison
-- PDF-to-spreadsheet comparison
-
-It compares invoice identity and available invoice fields, and reports matches, mismatches, incomplete data, and fields that cannot be compared. Verification does not automatically change stored invoice records.
-
-### API
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/health` | Health check |
-| POST | `/api/documents/upload` | Upload multiple documents |
-| POST | `/api/documents/verify` | Verify two processed documents |
-| GET | `/api/documents/{document_id}/status` | Processing status |
-| GET | `/api/documents/{document_id}/results` | Extraction and validation results |
-| GET | `/api/documents/search` | Keyword-based document search |
-| PATCH | `/api/documents/{document_id}/corrections` | Correct invoice fields |
-| POST | `/api/documents/{document_id}/reprocess` | Reprocess a document |
-
-### Frontend
-
-The React + TypeScript + Vite frontend provides document upload, monitoring, inspection, review, correction, and search interfaces.
-
-## Architecture
-
-See:
-
-- [`docs/architecture.md`](docs/architecture.md)
-- [`docs/database-schema.md`](docs/database-schema.md)
-- [`docs/ai-prompts-and-disclosure.md`](docs/ai-prompts-and-disclosure.md)
-
-## Technology
-
-- Frontend: React, TypeScript, Vite
-- Backend: Python, FastAPI, Pydantic
-- Persistence: SQLAlchemy and SQLite
-- PDF: PyMuPDF
-- OCR: Tesseract / pytesseract
-- Images: Pillow and OpenCV
-- Spreadsheets: pandas, openpyxl, xlrd
-- Tests: pytest and HTTPX
-
-## Project structure
-
-```text
-DocuLedger-AI/
-├── backend/
-│   ├── app/
-│   │   ├── api/
-│   │   ├── core/
-│   │   ├── database/
-│   │   ├── extraction/
-│   │   ├── processors/
-│   │   ├── services/
-│   │   └── validation/
-│   ├── tests/
-│   └── requirements.txt
-├── frontend/
-│   ├── public/
-│   └── src/
-├── docs/
-├── evaluation/
-└── README.md
-```
-
-## Setup
-
-### Prerequisites
-
-- Python 3.11
-- Node.js and npm
-- Tesseract OCR installed on the machine
-
-On Windows, a common Tesseract executable location is:
-
-```text
-C:\Program Files\Tesseract-OCR\tesseract.exe
-```
-
-The application environment must be able to locate the Tesseract executable. The project has been developed with a local SQLite database.
-
-### Backend
-
-From the repository root in PowerShell:
-
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r .\backend\requirements.txt
-
-$env:PYTHONPATH = "$PWD\backend"
-
-.\.venv\Scripts\python.exe -m uvicorn app.api.main:app --reload --port 8001
-```
-
-Health endpoint: `http://127.0.0.1:8001/health`
-
-Interactive API documentation: `http://127.0.0.1:8001/docs`
-
-### Frontend
-
-In a separate PowerShell terminal:
-
-```powershell
-cd frontend
-npm install
-npm.cmd run dev
-```
-
-Production build and lint:
-
-```powershell
-npm.cmd run build
-npm.cmd run lint
-```
-
-## Tests and verification
-
-Backend test command, from the repository root:
-
-```powershell
-$env:PYTHONPATH = "$PWD\backend"
-
-.\.venv\Scripts\python.exe -m pytest .\backend\tests -q
-```
-
-The reported backend test result was **117 passed, with 3 warnings**. The warnings were framework/client deprecation notices.
-
-The reported frontend ESLint check and production build also completed successfully.
-
-### Synthetic evaluation
-
-A controlled synthetic evaluation was run against three generated digital-text PDF invoices using the project's `DocumentProcessor` and current rule-based `InvoiceExtractor`.
-
-| Metric | Measured result |
+| Metric | Result |
 |---|---:|
 | Synthetic PDF documents | 3 |
 | Processing success rate | 100.00% |
+| Processing failure rate | 0.00% |
 | Field-level exact-match accuracy | 100.00% (27/27) |
 | Fully correct document rate | 100.00% |
-| Mean processing + extraction time | 0.031169 seconds |
+| Mean processing + extraction time | 0.026876 seconds |
+| Median processing + extraction time | 0.017176 seconds |
 
-The benchmark measures these three synthetic examples only. It does not establish real-world invoice extraction accuracy or evaluate OCR, image processing, spreadsheet extraction, or generalization to unseen invoice formats.
+The timing is from one local run and should not be interpreted as a general performance guarantee. Re-running the benchmark may produce different timing measurements.
 
-See [`evaluation/synthetic_evaluation_report.md`](evaluation/synthetic_evaluation_report.md) for the detailed results and methodology.
+Detailed results are available in:
 
-To reproduce the evaluation from the repository root:
+- `synthetic_evaluation_report.md`
+- `synthetic_evaluation_report.json`
+
+Reproduce the benchmark from the project root in PowerShell:
 
 ```powershell
 $env:PYTHONPATH = "$PWD\backend"
-
 .\.venv\Scripts\python.exe .\evaluation\run_synthetic_evaluation.py
 ```
 
-## Known limitations
+The script generates the synthetic PDF dataset and overwrites the JSON and Markdown reports.
 
-1. Invoice extraction is currently rule/regular-expression based; LLM extraction is not integrated into the verified pipeline.
-2. Search is keyword-based, not semantic/vector search.
-3. Background processing uses FastAPI process-local background tasks, not a durable distributed queue.
-4. SQLite is the configured database; PostgreSQL deployment has not been verified.
-5. Authentication and authorization are not implemented.
-6. Real-world extraction accuracy, throughput, 1,000-page PDF performance, and representative failure rates have not been established.
-7. The current synthetic evaluation is small and does not replace evaluation on a representative labeled real-document dataset.
-8. Human review is required before relying on extracted invoice values.
+## Benchmark methodology
 
-## Responsible use
+1. Generate three synthetic invoice PDFs with known expected values.
+2. Process each PDF using the project's `DocumentProcessor`.
+3. Pass extracted text to the current `InvoiceExtractor`.
+4. Compare the extracted invoice number, date, supplier, customer, subtotal, tax, total, currency, and line items against embedded ground truth.
+5. Compare monetary and quantity values using normalized decimal representations.
+6. Record processing success, field-level correctness, fully correct document rate, and processing plus extraction time.
 
-Do not use this prototype for autonomous payment approval or as a source of independently verified financial facts. Review flagged and uncertain values against the original document. Do not process confidential business documents in an environment without appropriate security and access controls.
+PDF generation time is excluded from the processing-time measurements.
+
+## Evaluation limitations
+
+The synthetic benchmark does not measure:
+
+- Real-world invoice extraction accuracy.
+- OCR accuracy on scanned PDFs or images.
+- Image-processing accuracy.
+- Spreadsheet extraction accuracy.
+- Generalization to unseen invoice layouts.
+- Performance on large or approximately 1,000-page PDFs.
+- Production throughput or concurrent processing.
+
+The current extractor is rule/regular-expression based. It is not an LLM-backed extraction pipeline.
+
+## Further evaluation required
+
+A representative labeled real-document evaluation remains outstanding.
+
+Before publishing broader extraction metrics:
+
+1. Assemble a representative set of permitted invoice documents.
+2. Create ground-truth labels for invoice number, date, supplier, customer, subtotal, tax, total, currency, and line items.
+3. Record the document format and whether each PDF is digital or scanned.
+4. Run the system without manually changing extracted outputs.
+5. Compare extracted values against ground truth using documented normalization rules.
+6. Record per-document processing time and total run time.
+7. Record successful, partially successful, and failed documents.
+8. Preserve the dataset version, test environment, software commit, and evaluation script.
+
+For the real-document evaluation, report:
+
+| Metric | Definition |
+|---|---|
+| Field-level exact-match accuracy | Correct evaluated field values / all evaluated field values |
+| Per-field accuracy | Correct values for a field / labeled values for that field |
+| Document success rate | Documents meeting predefined success criteria / all evaluated documents |
+| Failure rate | Documents that failed processing / all evaluated documents |
+| Mean processing time | Mean per-document processing time |
+| Median processing time | Median per-document processing time |
+| OCR-specific performance | Results on scanned documents, reported separately |
+
+Do not invent or estimate these values. Define document success criteria before conducting the evaluation. Report partial extraction separately from complete extraction.
+
+## Responsible reporting
+
+- Do not present synthetic benchmark metrics as real-world accuracy.
+- Separate results by document format and digital/scanned status.
+- Disclose OCR limitations and the effect of OCR errors on downstream extraction.
+- Do not claim approximately 1,000-page PDF performance without a dedicated benchmark.
+- Keep human review in the workflow for uncertain or flagged invoice values.

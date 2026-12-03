@@ -2,15 +2,25 @@
 from __future__ import annotations
 
 from collections.abc import Generator
+from contextlib import contextmanager
 from decimal import Decimal
+from pathlib import Path
 from types import SimpleNamespace
+from typing import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import func
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api import main
-from app.database.models import Base
+from app.database.models import (
+    Base,
+    DocumentRecord,
+    InvoiceRecord,
+    ProcessingAttempt,
+    ValidationIssueRecord,
+)
 from app.database.session import build_engine
 from app.services.file_storage import LocalFileStorage
 
@@ -68,6 +78,19 @@ def api_client(
         test_engine.dispose()
 
 
+@contextmanager
+def database_session() -> Iterator[Session]:
+    """Open a session using the isolated database configured by api_client."""
+
+    session_generator = main.app.dependency_overrides[main.get_db]()
+    session = next(session_generator)
+
+    try:
+        yield session
+    finally:
+        session_generator.close()
+
+
 def upload_documents(
     client: TestClient,
     filenames: list[str],
@@ -98,6 +121,27 @@ def upload_documents(
         item["document_id"]
         for item in body["documents"]
     ]
+
+
+def set_document_status(
+    document_id: int,
+    status: str,
+) -> None:
+    with database_session() as session:
+        document = session.get(DocumentRecord, document_id)
+        assert document is not None
+
+        document.status = status
+        session.commit()
+
+
+def get_document_storage_path(document_id: int) -> str:
+    with database_session() as session:
+        document = session.get(DocumentRecord, document_id)
+        assert document is not None
+        assert document.storage_path is not None
+
+        return document.storage_path
 
 
 def make_invoice(invoice_id: int, total: str = "1150.00"):
@@ -263,3 +307,164 @@ def test_verification_rejects_same_document(
     )
 
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "status",
+    ["queued", "processing"],
+)
+def test_delete_rejects_document_while_processing(
+    api_client: TestClient,
+    status: str,
+) -> None:
+    document_id = upload_documents(
+        api_client,
+        [f"{status}.pdf"],
+    )[0]
+
+    set_document_status(document_id, status)
+    storage_path = get_document_storage_path(document_id)
+
+    response = api_client.delete(
+        f"/api/documents/{document_id}"
+    )
+
+    assert response.status_code == 409
+
+    with database_session() as session:
+        assert session.get(DocumentRecord, document_id) is not None
+
+    assert Path(storage_path).is_file()
+
+
+def test_delete_returns_404_for_missing_document(
+    api_client: TestClient,
+) -> None:
+    response = api_client.delete(
+        "/api/documents/999999"
+    )
+
+    assert response.status_code == 404
+
+
+def test_delete_removes_document_file_and_related_records(
+    api_client: TestClient,
+) -> None:
+    document_id = upload_documents(
+        api_client,
+        ["completed_invoice.pdf"],
+    )[0]
+
+    set_document_status(document_id, "completed")
+    storage_path = get_document_storage_path(document_id)
+
+    assert Path(storage_path).is_file()
+
+    with database_session() as session:
+        document = session.get(DocumentRecord, document_id)
+        assert document is not None
+
+        attempt = ProcessingAttempt(
+            document_id=document_id,
+            attempt_number=1,
+            status="completed",
+        )
+        session.add(attempt)
+        session.flush()
+
+        invoice = InvoiceRecord(
+            document_id=document_id,
+            attempt_id=attempt.id,
+            extraction_data={},
+        )
+        session.add(invoice)
+        session.flush()
+
+        validation_issue = ValidationIssueRecord(
+            invoice_record_id=invoice.id,
+            code="TEST_ISSUE",
+            severity="warning",
+            field_name="total",
+            message="Test validation issue.",
+            requires_review=True,
+        )
+        session.add(validation_issue)
+        session.commit()
+
+    response = api_client.delete(
+        f"/api/documents/{document_id}"
+    )
+
+    assert response.status_code == 200
+
+    body = response.json()
+
+    assert body["document_id"] == document_id
+    assert body["status"] == "deleted"
+    assert body["file_deleted"] is True
+    assert body["warning"] is None
+
+    assert not Path(storage_path).exists()
+
+    with database_session() as session:
+        assert session.get(DocumentRecord, document_id) is None
+
+        assert (
+            session.query(ProcessingAttempt)
+            .filter(ProcessingAttempt.document_id == document_id)
+            .count()
+            == 0
+        )
+
+        assert (
+            session.query(InvoiceRecord)
+            .filter(InvoiceRecord.document_id == document_id)
+            .count()
+            == 0
+        )
+
+        assert (
+            session.query(ValidationIssueRecord)
+            .count()
+            == 0
+        )
+
+
+def test_delete_reports_storage_failure_after_database_deletion(
+    api_client: TestClient,
+    monkeypatch,
+) -> None:
+    document_id = upload_documents(
+        api_client,
+        ["storage_failure.pdf"],
+    )[0]
+
+    set_document_status(document_id, "completed")
+    storage_path = get_document_storage_path(document_id)
+
+    def fail_delete(path: str) -> None:
+        raise OSError("Simulated storage failure.")
+
+    monkeypatch.setattr(
+        main.storage,
+        "delete",
+        fail_delete,
+    )
+
+    response = api_client.delete(
+        f"/api/documents/{document_id}"
+    )
+
+    assert response.status_code == 200
+
+    body = response.json()
+
+    assert body["document_id"] == document_id
+    assert body["status"] == "deleted"
+    assert body["file_deleted"] is False
+    assert "Simulated storage failure." in body["warning"]
+
+    with database_session() as session:
+        assert session.get(DocumentRecord, document_id) is None
+
+    assert Path(storage_path).is_file()

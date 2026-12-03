@@ -73,6 +73,10 @@ const invoiceFields = [
   { key: "currency", label: "Currency", type: "text" },
 ] as const;
 
+function formatDocumentId(id: number) {
+  return `DOC-${String(id).padStart(5, "0")}`;
+}
+
 function formatDate(value?: string | null) {
   if (!value) return "—";
   const date = new Date(value);
@@ -134,6 +138,7 @@ function App() {
   const [uploading, setUploading] = useState(false);
   const [uploadMessage, setUploadMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -182,7 +187,6 @@ function App() {
     setLineItemsDraft(JSON.stringify(invoice.line_items ?? [], null, 2));
   }, []);
 
-  // Defer asynchronous loading so state updates occur after the effect callback.
   useEffect(() => {
     let active = true;
 
@@ -291,6 +295,54 @@ function App() {
       setError(err instanceof Error ? err.message : "Upload failed.");
     } finally {
       setUploading(false);
+    }
+  }
+
+  async function handleDelete(document: DocumentItem) {
+    const documentLabel = `${formatDocumentId(document.id)} — ${document.filename}`;
+
+    const confirmed = window.confirm(
+      `Permanently delete ${documentLabel}?\n\nThis will also delete its processing history, extracted invoice data, validation issues, and stored original file. This action cannot be undone.`,
+    );
+
+    if (!confirmed) return;
+
+    setDeletingId(document.id);
+    setError("");
+    setNotice("");
+
+    try {
+      const result = await apiRequest<{
+        document_id: number;
+        status: string;
+        file_deleted: boolean;
+        warning?: string | null;
+      }>(`/api/documents/${document.id}`, {
+        method: "DELETE",
+      });
+
+      if (selectedId === document.id) {
+        setSelectedId(null);
+        setDetail(null);
+        setDraft({});
+        setLineItemsDraft("[]");
+      }
+
+      await loadDocuments();
+
+      if (result.warning) {
+        setNotice(result.warning);
+      } else if (result.file_deleted) {
+        setNotice(`${formatDocumentId(document.id)} was permanently deleted.`);
+      } else {
+        setNotice(
+          `${formatDocumentId(document.id)} was deleted from the document register.`,
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete the document.");
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -404,7 +456,6 @@ function App() {
   const extraction = detail?.result?.extraction;
   const evidence = extraction?.evidence ?? [];
 
-  // Do not show details from a previously selected document while a new one loads.
   const currentDetail =
     detail?.document.id === selectedId ? detail : null;
 
@@ -582,12 +633,13 @@ function App() {
               <table>
                 <thead>
                   <tr>
+                    <th>Document ID</th>
                     <th>Document</th>
                     <th>Uploaded</th>
                     <th>Size</th>
                     <th>Status</th>
                     <th>Attempt</th>
-                    <th />
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -598,11 +650,13 @@ function App() {
                       onClick={() => setSelectedId(item.id)}
                     >
                       <td>
+                        <strong className="document-id">{formatDocumentId(item.id)}</strong>
+                      </td>
+                      <td>
                         <div className="document-name">
                           <span className="file-type">{item.filename.split(".").pop()?.toUpperCase().slice(0, 4)}</span>
                           <span>
                             <strong>{item.filename}</strong>
-                            <small>DOC-{String(item.id).padStart(5, "0")}</small>
                           </span>
                         </div>
                       </td>
@@ -611,20 +665,37 @@ function App() {
                       <td><StatusPill status={item.status} /></td>
                       <td>{item.latest_attempt?.attempt_number ?? "—"}</td>
                       <td>
-                        <button
-                          className="text-button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setSelectedId(item.id);
-                          }}
-                        >
-                          Review →
-                        </button>
+                        <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                          <button
+                            className="text-button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setSelectedId(item.id);
+                            }}
+                          >
+                            Review →
+                          </button>
+                          <button
+                            className="text-button"
+                            style={{ color: "#b42318" }}
+                            disabled={deletingId !== null}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void handleDelete(item);
+                            }}
+                          >
+                            {deletingId === item.id ? "Deleting…" : "Delete"}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
                   {documents.length === 0 && (
-                    <tr><td colSpan={6} className="empty-state">No documents found. Upload a document or adjust your search.</td></tr>
+                    <tr>
+                      <td colSpan={7} className="empty-state">
+                        No documents found. Upload a document or adjust your search.
+                      </td>
+                    </tr>
                   )}
                 </tbody>
               </table>
@@ -635,7 +706,9 @@ function App() {
             <section className="panel review-panel">
               <div className="panel-heading review-heading">
                 <div>
-                  <div className="eyebrow">REVIEW WORKSPACE · DOC-{String(selectedDocument.id).padStart(5, "0")}</div>
+                  <div className="eyebrow">
+                    REVIEW WORKSPACE · {formatDocumentId(selectedDocument.id)}
+                  </div>
                   <h2>{selectedDocument.filename}</h2>
                   <p>{formatBytes(selectedDocument.file_size)} · Added {formatDate(selectedDocument.created_at)}</p>
                 </div>

@@ -61,6 +61,10 @@ class InvoiceValidator:
 
         self.tolerance = tolerance
 
+    @staticmethod
+    def _is_finite(value: Decimal | None) -> bool:
+        return value is not None and value.is_finite()
+
     def validate(
         self,
         extraction: InvoiceExtractionResult,
@@ -92,7 +96,9 @@ class InvoiceValidator:
                 )
             )
 
-        # 1. Check required fields.
+        # 1. Required-field checks.
+        # Missing fields require review, but do not alone invalidate
+        # an otherwise usable extraction.
         for field_name in self.REQUIRED_FIELDS:
             value = getattr(invoice, field_name)
 
@@ -114,7 +120,7 @@ class InvoiceValidator:
                     f"required_field:{field_name}"
                 )
 
-        # 2. Preserve extraction uncertainty for manual review.
+        # 2. Preserve extraction uncertainty.
         for field_name in extraction.uncertain_fields:
             add_issue(
                 code="uncertain_extraction",
@@ -126,8 +132,16 @@ class InvoiceValidator:
                 ),
             )
 
-        # 3. Check monetary values.
-        monetary_fields = ("subtotal", "tax", "total")
+        # 3. Validate monetary fields.
+        monetary_fields = (
+            "subtotal",
+            "discount",
+            "shipping",
+            "tax",
+            "total",
+            "amount_due",
+            "amount_paid",
+        )
 
         for field_name in monetary_fields:
             amount = getattr(invoice, field_name)
@@ -155,21 +169,39 @@ class InvoiceValidator:
                     ),
                 )
 
-        # 4. Check subtotal + tax = total when all values are available.
+        # 4. Validate invoice-level arithmetic.
+        #
+        # Convention used when all values are available:
+        # total = subtotal - discount + shipping + tax
+        #
+        # Discount and shipping are optional. Their absence is treated
+        # as zero. Non-finite values prevent arithmetic validation.
+        arithmetic_fields = (
+            invoice.subtotal,
+            invoice.discount,
+            invoice.shipping,
+            invoice.tax,
+            invoice.total,
+        )
+
         if (
             invoice.subtotal is not None
             and invoice.tax is not None
             and invoice.total is not None
             and all(
-                amount.is_finite()
-                for amount in (
-                    invoice.subtotal,
-                    invoice.tax,
-                    invoice.total,
-                )
+                value is None or value.is_finite()
+                for value in arithmetic_fields
             )
         ):
-            calculated_total = invoice.subtotal + invoice.tax
+            discount = invoice.discount or Decimal("0")
+            shipping = invoice.shipping or Decimal("0")
+
+            calculated_total = (
+                invoice.subtotal
+                - discount
+                + shipping
+                + invoice.tax
+            )
 
             if abs(calculated_total - invoice.total) > self.tolerance:
                 add_issue(
@@ -177,20 +209,31 @@ class InvoiceValidator:
                     severity="error",
                     field_name="total",
                     message=(
-                        f"Subtotal plus tax is {calculated_total}, "
-                        f"but the extracted total is {invoice.total}."
+                        f"Subtotal minus discount plus shipping and tax "
+                        f"is {calculated_total}, but the extracted total "
+                        f"is {invoice.total}."
                     ),
                 )
             else:
-                checks_passed.append("subtotal_plus_tax_equals_total")
+                checks_passed.append(
+                    "subtotal_discount_shipping_tax_equals_total"
+                )
 
-        # 5. Check line-item values and arithmetic.
-        line_item_amounts: list[Decimal] = []
-        all_line_item_amounts_available = bool(invoice.line_items)
+                # Retain the previous check name for compatibility
+                # with existing consumers.
+                if invoice.discount is None and invoice.shipping is None:
+                    checks_passed.append(
+                        "subtotal_plus_tax_equals_total"
+                    )
+
+        # 5. Validate line-item values and arithmetic.
+        comparable_line_amounts: list[Decimal] = []
+        can_compare_line_totals = bool(invoice.line_items)
 
         for index, item in enumerate(invoice.line_items):
             prefix = f"line_items[{index}]"
 
+            # Quantity.
             if item.quantity is not None:
                 if not item.quantity.is_finite():
                     add_issue(
@@ -210,6 +253,7 @@ class InvoiceValidator:
                         ),
                     )
 
+            # Unit price.
             if item.unit_price is not None:
                 if not item.unit_price.is_finite():
                     add_issue(
@@ -226,46 +270,80 @@ class InvoiceValidator:
                         message="Line-item unit price is negative.",
                     )
 
-            if item.amount is None or not item.amount.is_finite():
-                all_line_item_amounts_available = False
+            # Validate optional line-level monetary values.
+            for field_name in (
+                "discount",
+                "tax_amount",
+                "amount",
+                "line_total",
+            ):
+                amount = getattr(item, field_name)
 
-                if item.amount is not None:
+                if amount is None:
+                    continue
+
+                if not amount.is_finite():
                     add_issue(
                         code="invalid_line_item_amount",
                         severity="error",
-                        field_name=f"{prefix}.amount",
-                        message="Line-item amount is not finite.",
+                        field_name=f"{prefix}.{field_name}",
+                        message=(
+                            f"Line-item {field_name} is not a finite amount."
+                        ),
                     )
+                elif amount < 0:
+                    add_issue(
+                        code="negative_line_item_amount",
+                        severity="warning",
+                        field_name=f"{prefix}.{field_name}",
+                        message=(
+                            f"Line-item {field_name} is negative. "
+                            "Review this value."
+                        ),
+                    )
+
+            # Prefer explicit line_total; fall back to amount.
+            selected_amount = (
+                item.line_total
+                if item.line_total is not None
+                else item.amount
+            )
+
+            if selected_amount is None or not selected_amount.is_finite():
+                can_compare_line_totals = False
                 continue
 
-            line_item_amounts.append(item.amount)
+            comparable_line_amounts.append(selected_amount)
 
-            if item.amount < 0:
-                add_issue(
-                    code="negative_line_item_amount",
-                    severity="warning",
-                    field_name=f"{prefix}.amount",
-                    message="Line-item amount is negative.",
-                )
+            # A line-level discount or tax amount can change the
+            # relationship between quantity * unit price and the
+            # final line amount. Their interpretation is not assumed.
+            has_line_adjustments = (
+                item.discount is not None
+                or item.tax_amount is not None
+            )
 
-            # Check quantity multiplied by unit price.
             if (
                 item.quantity is not None
                 and item.unit_price is not None
                 and item.quantity.is_finite()
                 and item.unit_price.is_finite()
+                and not has_line_adjustments
             ):
                 expected_amount = item.quantity * item.unit_price
 
-                if abs(expected_amount - item.amount) > self.tolerance:
+                if abs(expected_amount - selected_amount) > self.tolerance:
                     add_issue(
                         code="line_item_calculation_mismatch",
                         severity="warning",
-                        field_name=f"{prefix}.amount",
+                        field_name=(
+                            f"{prefix}."
+                            f"{'line_total' if item.line_total is not None else 'amount'}"
+                        ),
                         message=(
                             f"Quantity multiplied by unit price is "
                             f"{expected_amount}, but the extracted "
-                            f"line-item amount is {item.amount}."
+                            f"line amount is {selected_amount}."
                         ),
                     )
                 else:
@@ -273,16 +351,24 @@ class InvoiceValidator:
                         f"line_item_calculation:{index}"
                     )
 
-        # 6. Compare line-item amounts with subtotal.
+            # If line adjustments exist, the relationship between
+            # the displayed unit price and final line amount is
+            # ambiguous. Do not make an unsupported comparison.
+            if has_line_adjustments:
+                can_compare_line_totals = False
+
+        # 6. Compare line totals with subtotal only when the comparison
+        # is meaningful. Tax-inclusive or adjusted line amounts may
+        # not represent the invoice subtotal.
         if (
             invoice.subtotal is not None
             and invoice.subtotal.is_finite()
             and invoice.line_items
-            and all_line_item_amounts_available
-            and len(line_item_amounts) == len(invoice.line_items)
+            and can_compare_line_totals
+            and len(comparable_line_amounts) == len(invoice.line_items)
         ):
             calculated_subtotal = sum(
-                line_item_amounts,
+                comparable_line_amounts,
                 Decimal("0"),
             )
 
@@ -292,7 +378,7 @@ class InvoiceValidator:
                     severity="warning",
                     field_name="subtotal",
                     message=(
-                        f"Sum of line-item amounts is "
+                        f"Sum of line-item totals is "
                         f"{calculated_subtotal}, but the extracted "
                         f"subtotal is {invoice.subtotal}."
                     ),
@@ -300,6 +386,45 @@ class InvoiceValidator:
             else:
                 checks_passed.append(
                     "line_items_sum_equals_subtotal"
+                )
+
+        # 7. Cross-check a complete tax breakdown against invoice tax.
+        #
+        # Only compare when every breakdown entry has a finite tax
+        # amount. This avoids treating incomplete breakdowns as totals.
+        if (
+            invoice.tax is not None
+            and invoice.tax.is_finite()
+            and invoice.tax_breakdown
+            and all(
+                item.tax_amount is not None
+                and item.tax_amount.is_finite()
+                for item in invoice.tax_breakdown
+            )
+        ):
+            breakdown_tax = sum(
+                (
+                    item.tax_amount
+                    for item in invoice.tax_breakdown
+                    if item.tax_amount is not None
+                ),
+                Decimal("0"),
+            )
+
+            if abs(breakdown_tax - invoice.tax) > self.tolerance:
+                add_issue(
+                    code="tax_breakdown_mismatch",
+                    severity="warning",
+                    field_name="tax",
+                    message=(
+                        f"Sum of tax breakdown amounts is "
+                        f"{breakdown_tax}, but the extracted invoice "
+                        f"tax is {invoice.tax}."
+                    ),
+                )
+            else:
+                checks_passed.append(
+                    "tax_breakdown_sum_equals_invoice_tax"
                 )
 
         has_errors = any(

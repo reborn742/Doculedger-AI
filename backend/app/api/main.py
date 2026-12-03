@@ -397,6 +397,58 @@ def verify_documents(
     return result
 
 
+@app.delete("/api/documents/{document_id}")
+def delete_document(
+    document_id: int,
+    session: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """
+    Permanently delete a document and its related database records.
+
+    Documents that are queued or processing cannot be deleted, because
+    a background task may still be accessing their original file.
+    """
+
+    document = get_document_or_404(
+        session,
+        document_id,
+    )
+
+    if document.status.lower() in {"queued", "processing"}:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "This document cannot be deleted while it is queued "
+                "or processing. Wait until processing finishes, then retry."
+            ),
+        )
+
+    storage_path = document.storage_path
+
+    session.delete(document)
+    session.commit()
+
+    file_deleted = True
+    warning = None
+
+    if storage_path:
+        try:
+            storage.delete(storage_path)
+        except (OSError, ValueError) as exc:
+            file_deleted = False
+            warning = (
+                "The document record was deleted, but its stored file "
+                f"could not be removed: {exc}"
+            )
+
+    return {
+        "document_id": document_id,
+        "status": "deleted",
+        "file_deleted": file_deleted,
+        "warning": warning,
+    }
+
+
 @app.get("/api/documents/{document_id}/status")
 def get_document_status(
     document_id: int,

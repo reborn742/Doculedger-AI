@@ -1,126 +1,335 @@
-
+﻿
 from __future__ import annotations
 
 import re
+import unicodedata
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
-from datetime import datetime
 
 from app.extraction.invoice_models import (
     FieldEvidence,
     InvoiceData,
     InvoiceExtractionResult,
     InvoiceLineItem,
+    InvoiceTaxBreakdown,
 )
 
 
 class InvoiceExtractor:
-    """Extract invoice fields from document text using explicit patterns."""
+    """Extract invoice data using multilingual, evidence-based patterns."""
+
+    MIN_VALID_YEAR = 1900
+    MAX_VALID_YEAR = 2100
+
+    REQUIRED_FIELDS = (
+        "invoice_number",
+        "invoice_date",
+        "supplier_name",
+        "customer_name",
+        "subtotal",
+        "tax",
+        "total",
+        "currency",
+        "line_items",
+    )
 
     FIELD_PATTERNS = {
         "invoice_number": [
             r"\b(?:invoice|inv)\s*(?:number|no\.?|#)\s*[:#-]?\s*([A-Z0-9][A-Z0-9/_-]*)",
             r"\b(?:bill)\s*(?:number|no\.?|#)\s*[:#-]?\s*([A-Z0-9][A-Z0-9/_-]*)",
+            r"\b(?:factura|fatura|facture|fattura)\s+(?:no\.?|n[º°.]?|numero|number)\s*[:#-]?\s*([A-Z0-9][A-Z0-9/_-]*)",
+            r"\bnumero\s+fattura\s*[:#-]?\s*([A-Z0-9][A-Z0-9/_-]*)",
+            r"\b(?:rechnungsnummer|factuurnummer)\s*[:#-]?\s*([A-Z0-9][A-Z0-9/_-]*)",
+            r"\b(?:numero\s+de\s+factura|número\s+de\s+factura|numero\s+de\s+facture)\s*[:#-]?\s*([A-Z0-9][A-Z0-9/_-]*)",
+            r"发票号码\s*[:：]?\s*([A-Z0-9][A-Z0-9/_-]*)",
+            r"رقم\s+الفاتورة\s*[:：]?\s*([A-Z0-9][A-Z0-9/_-]*)",
+            r"چالان\s*نمبر\s*[:：]?\s*([A-Z0-9][A-Z0-9/_-]*)",
+            r"চালান\s*নং\s*[:：]?\s*([A-Z0-9][A-Z0-9/_-]*)",
+            r"\bFatura\s+Simplificada\s+Nr\.?\s*[:#-]?\s*([A-Z0-9][A-Z0-9/_-]*)",
+        ],
+        "invoice_type": [
+            r"^\s*(?:document\s+type|invoice\s+type|tipo\s+de\s+factura|tipo\s+de\s+fatura|natureza|type\s+de\s+facture|rechnungsart)\s*[:：-]\s*(.+)$",
         ],
         "supplier_name": [
-            r"^\s*(?:supplier|vendor|seller)\s*[:\-]\s*(.+?)\s*$",
+            r"^\s*(?:supplier|vendor|seller|proveedor|fornecedor|fournisseur|lieferant|fornitore|leverancier)\s*[:：-]\s*(.+?)\s*$",
+            r"^\s*(?:vendedor|vendeur)\s*[:：-]\s*(.+?)\s*$",
+            r"^\s*(?:المورد|البائع)\s*[:：-]\s*(.+?)\s*$",
+            r"^\s*(?:供应商)\s*[:：-]\s*(.+?)\s*$",
+            r"^\s*(?:সরবরাহকারী)\s*[:：-]\s*(.+?)\s*$",
         ],
         "customer_name": [
-            r"^\s*(?:customer|buyer|bill\s+to|sold\s+to)\s*[:\-]\s*(.+?)\s*$",
+            r"^\s*(?:customer|buyer|bill\s+to|sold\s+to|cliente|comprador|client|kunde|klant|acquirente|nome)\s*[:：-]\s*(.+?)\s*$",
+            r"^\s*(?:المشتري|العميل)\s*[:：-]\s*(.+?)\s*$",
+            r"^\s*(?:客户名称|购方)\s*[:：-]\s*(.+?)\s*$",
+            r"^\s*(?:ক্রেতা|গ্রাহক)\s*[:：-]\s*(.+?)\s*$",
+        ],
+        "supplier_address": [
+            r"^\s*(?:supplier\s+address|vendor\s+address|fornecedor\s+morada|morada\s+do\s+fornecedor|address\s+of\s+supplier)\s*[:：-]\s*(.+)$",
+            r"^\s*(?:عنوان\s+المورد|供应商地址|সরবরাহকারীর\s+ঠিকানা)\s*[:：-]\s*(.+)$",
+        ],
+        "customer_address": [
+            r"^\s*(?:customer\s+address|billing\s+address|shipping\s+address|morada\s+do\s+cliente|endereço\s+do\s+cliente)\s*[:：-]\s*(.+)$",
+            r"^\s*(?:عنوان\s+العميل|客户地址|গ্রাহকের\s+ঠিকানা)\s*[:：-]\s*(.+)$",
+        ],
+        "supplier_tax_id": [
+            r"^\s*(?:supplier\s+tax\s+id|vat\s+number|vat\s+id|tax\s+id|nif|número\s+de\s+contribuinte|contribuinte\s+n[ºo.]?)\s*[:：-]?\s*([A-Z0-9./ -]+)$",
+            r"^\s*(?:رقم\s+ضريبة\s+المورد|供应商税号|সরবরাহকারীর\s+টিআইএন)\s*[:：-]?\s*([A-Z0-9./ -]+)$",
+        ],
+        "customer_tax_id": [
+            r"^\s*(?:customer\s+tax\s+id|customer\s+vat|buyer\s+tax\s+id|nif\s+cliente)\s*[:：-]?\s*([A-Z0-9./ -]+)$",
+            r"^\s*(?:رقم\s+ضريبة\s+العميل|客户税号|গ্রাহকের\s+টিআইএন)\s*[:：-]?\s*([A-Z0-9./ -]+)$",
+        ],
+        "purchase_order": [
+            r"^\s*(?:purchase\s+order|po\s+(?:number|no\.?)|order\s+number|pedido\s+n[ºo.]?|ordem\s+de\s+compra|bestellnummer|bon\s+de\s+commande)\s*[:#-]?\s*(.+)$",
         ],
         "subtotal": [
-            r"^\s*(?:sub\s*total|subtotal)\s*[:\-]?\s*([^\n]+)$",
+            r"^\s*(?:sub\s*total|subtotal|importe\s+neto|base\s+imponible|base\s+tributável|base\s+imponivel|sous[- ]total|zwischensumme|imponibile|subtotaal|base\s+imp\.?)\s*[:：-]?\s*([^\n]+)$",
+            r"^\s*(?:المجموع\s+الفرعي|المبلغ\s+قبل\s+الضريبة)\s*[:：-]?\s*([^\n]+)$",
+            r"^\s*(?:小计|税前金额)\s*[:：-]?\s*([^\n]+)$",
+            r"^\s*(?:উপমোট|কর-পূর্ব মোট)\s*[:：-]?\s*([^\n]+)$",
         ],
         "tax": [
-            r"^\s*(?:tax|vat|sales\s+tax|gst)\s*[:\-]?\s*([^\n]+)$",
+            r"^\s*(?:tax|vat|sales\s+tax|gst|iva|impuesto|impostos?|tva|mwst|ust|imposta|btw|taxe|steuer)\s*[:：-]?\s*([^\n]+)$",
+            r"^\s*(?:ضريبة|ضريبة\s+القيمة\s+المضافة)\s*[:：-]?\s*([^\n]+)$",
+            r"^\s*(?:增值税|税额)\s*[:：-]?\s*([^\n]+)$",
+            r"^\s*(?:ভ্যাট|কর)\s*[:：-]?\s*([^\n]+)$",
         ],
         "total": [
-            r"^\s*(?:grand\s+total|invoice\s+total|total\s+due|amount\s+due|total)\s*[:\-]?\s*([^\n]+)$",
+            r"^\s*(?:grand\s+total|invoice\s+total|total\s+due|amount\s+due|importe\s+total|total\s+a\s+pagar|valor\s+total|montant\s+total|gesamtbetrag|rechnungsbetrag|totale\s+fattura|totaalbedrag|totaal)\s*[:：-]?\s*([^\n]+)$",
+            r"^\s*total\s*[:：-]?\s*([^\n]+)$",
+            r"^\s*(?:المجموع\s+الكلي|الإجمالي|المبلغ\s+الإجمالي)\s*[:：-]?\s*([^\n]+)$",
+            r"^\s*(?:合计|总计|价税合计)\s*[:：-]?\s*([^\n]+)$",
+            r"^\s*(?:সর্বমোট|মোট মূল্য|মোট)\s*[:：-]?\s*([^\n]+)$",
+        ],
+        "discount": [
+            r"^\s*(?:discount|desconto|descuento|rabais|remise|nachlass|sconto|korting|خصم|折扣|ছাড়)\s*[:：-]?\s*(.+)$",
+        ],
+        "shipping": [
+            r"^\s*(?:shipping|delivery|freight|transport|portes|envio|envío|entrega|versand|spedizione|verzending|الشحن|运费|পরিবহন)\s*[:：-]?\s*(.+)$",
+        ],
+        "amount_due": [
+            r"^\s*(?:amount\s+due|balance\s+due|total\s+due|saldo\s+em\s+divida|valor\s+em\s+falta|solde\s+dû|restbetrag|saldo\s+te\s+betalen|المبلغ\s+المستحق|应付金额|বকেয়া)\s*[:：-]?\s*(.+)$",
+        ],
+        "amount_paid": [
+            r"^\s*(?:amount\s+paid|paid|payment\s+received|valor\s+pago|valor\s+recebido|montant\s+payé|bezahlt|betaald|المبلغ\s+المدفوع|已付金额|পরিশোধিত)\s*[:：-]?\s*(.+)$",
+        ],
+        "payment_method": [
+            r"^\s*(?:payment\s+method|payment\s+type|forma\s+pag\.?|forma\s+de\s+pagamento|método\s+de\s+pago|mode\s+de\s+paiement|zahlungsart|betalingswijze|طريقة\s+الدفع|付款方式|পরিশোধের\s+পদ্ধতি)\s*[:：-]?\s*(.+)$",
+        ],
+        "payment_reference": [
+            r"^\s*(?:payment\s+reference|transaction\s+id|transaction\s+reference|referência\s+de\s+pagamento|referencia\s+de\s+pago|référence\s+de\s+paiement|transaktionsnummer)\s*[:：-]?\s*(.+)$",
+        ],
+        "payment_terms": [
+            r"^\s*(?:payment\s+terms|terms\s+of\s+payment|condições\s+de\s+pagamento|condiciones\s+de\s+pago|conditions\s+de\s+paiement|zahlungsbedingungen)\s*[:：-]?\s*(.+)$",
+        ],
+        "notes": [
+            r"^\s*(?:notes|remarks|observations|observações|observaciones|commentaires|bemerkungen|opmerkingen|ملاحظات|备注|মন্তব্য)\s*[:：-]\s*(.+)$",
         ],
     }
 
-    DATE_PATTERN = re.compile(
-        r"^\s*(?:invoice\s+date|date)\s*[:\-]\s*(.+?)\s*$",
+    DATE_LABELS = {
+        "invoice_date": (
+            r"invoice\s+date|date\s+of\s+issue|fecha|data|date\s+de\s+facture|"
+            r"rechnungsdatum|fattura\s+data|factuurdatum|"
+            r"تاريخ\s+الفاتورة|开票日期|چالان\s+کی\s+تاریخ|چালানের\s+তারিখ"
+        ),
+        "due_date": (
+            r"due\s+date|payment\s+due|fecha\s+de\s+vencimiento|"
+            r"data\s+de\s+vencimento|date\s+d'échéance|fälligkeitsdatum|"
+            r"scadenza|vervaldatum|تاريخ\s+الاستحقاق|到期日|পরিশোধের\s+শেষ\s+তারিখ"
+        ),
+        "payment_date": (
+            r"payment\s+date|date\s+paid|fecha\s+de\s+pago|"
+            r"data\s+de\s+pagamento|date\s+de\s+paiement|"
+            r"zahlungsdatum|betalingsdatum|تاريخ\s+الدفع|付款日期|পরিশোধের\s+তারিখ"
+        ),
+    }
+
+    NUMBER_TOKEN = r"[+-]?\d[\d.,\u00a0\u202f ]*"
+
+    LINE_ITEM_PATTERN = re.compile(
+        rf"^\s*(?P<description>.+?)\s+"
+        rf"(?P<quantity>\d+(?:[.,]\d+)?)\s+"
+        rf"(?P<unit_price>{NUMBER_TOKEN})\s+"
+        rf"(?P<amount>{NUMBER_TOKEN})\s*$"
+    )
+
+    SPLIT_LINE_ITEM_PATTERN = re.compile(
+        rf"^\s*(?P<quantity>\d+(?:[.,]\d+)?)\s+"
+        rf"(?P<unit_price>\d+(?:[.,]\d{{1,2}})?)\s+"
+        rf"(?P<vat>\d{{1,2}}(?:[.,]\d+)?\s*%)\s*$"
+    )
+
+    MULTIPLIED_LINE_ITEM_PATTERN = re.compile(
+        rf"^\s*(?P<quantity>\d+(?:[.,]\d+)?)\s*[xX×]\s*"
+        rf"(?P<unit_price>{NUMBER_TOKEN})\s*"
+        rf"(?:=|:)?\s*(?P<amount>{NUMBER_TOKEN})\s*$"
+    )
+
+    VAT_DESCRIPTION_PATTERN = re.compile(
+        r"^\s*(?P<vat>\d{1,2}(?:[.,]\d+)?\s*%)\s*(?P<description>.+?)\s*$"
+    )
+
+    VAT_SUMMARY_PATTERN = re.compile(
+        r"^\s*\d{1,2}(?:[.,]\d+)?\s*%\s+"
+        r"\d[\d.,]*\s+\d[\d.,]*"
+        r"(?:\s+\d[\d.,]*)?\s*$"
+    )
+
+    TAX_EXPLANATION_PATTERN = re.compile(
+        r"^\s*(?:iva\s+inclu[ií]do|vat\s+included|tax\s+included|"
+        r"imposto\s+inclu[ií]do|tva\s+incluse|taxe\s+incluse)\b",
         re.IGNORECASE,
     )
 
-    LINE_ITEM_PATTERN = re.compile(
-        r"^\s*(?P<description>.+?)\s+"
-        r"(?P<quantity>\d+(?:\.\d+)?)\s+"
-        r"(?P<unit_price>\d[\d,]*\.\d{2})\s+"
-        r"(?P<amount>\d[\d,]*\.\d{2})\s*$"
+    CURRENCY_CODES = {
+        code: code
+        for code in (
+            "BDT", "USD", "EUR", "GBP", "INR", "JPY", "CNY",
+            "CAD", "AUD", "CHF", "BRL", "MXN", "AED", "SAR",
+            "PKR", "NPR", "SGD", "HKD", "NZD", "ZAR", "TRY",
+            "PLN", "SEK", "NOK", "DKK",
+        )
+    }
+
+    MONTH_NAMES = {
+        "janvier": "January", "janv": "Jan",
+        "enero": "January", "ene": "Jan",
+        "janeiro": "January", "januar": "January",
+        "gennaio": "January", "januari": "January",
+        "febrero": "February", "février": "February",
+        "fevrier": "February", "fev": "Feb",
+        "fevereiro": "February", "februar": "February",
+        "febbraio": "February", "februari": "February",
+        "marzo": "March", "mars": "March",
+        "março": "March", "marco": "March",
+        "märz": "March", "maerz": "March", "maart": "March",
+        "abril": "April", "avril": "April",
+        "aprile": "April", "april": "April",
+        "mayo": "May", "mai": "May",
+        "maggio": "May", "mei": "May",
+        "junio": "June", "juin": "June",
+        "junho": "June", "juni": "June", "giugno": "June",
+        "julio": "July", "juillet": "July",
+        "julho": "July", "juli": "July", "luglio": "July",
+        "agosto": "August", "août": "August",
+        "aout": "August", "august": "August",
+        "setiembre": "September", "septiembre": "September",
+        "septembre": "September", "setembro": "September",
+        "september": "September", "settembre": "September",
+        "oktober": "October", "octobre": "October",
+        "outubro": "October", "ottobre": "October",
+        "octubre": "October",
+        "noviembre": "November", "novembre": "November",
+        "novembro": "November", "november": "November",
+        "diciembre": "December", "décembre": "December",
+        "decembre": "December", "dezembro": "December",
+        "dezember": "December", "dicembre": "December",
+        "december": "December",
+    }
+
+    SUPPLIER_SUFFIX_PATTERN = re.compile(
+        r"\b(?:lda\.?|ltd\.?|limited|s\.?a\.?r\.?l\.?|"
+        r"gmbh|s\.?l\.?|s\.?r\.?l\.?|b\.?v\.?|"
+        r"inc\.?|corp\.?|company|co\.?)\s*$",
+        re.IGNORECASE,
     )
 
-    CURRENCY_CODES = {
-        "BDT": "BDT",
-        "USD": "USD",
-        "EUR": "EUR",
-        "GBP": "GBP",
-        "INR": "INR",
-        "JPY": "JPY",
-        "CAD": "CAD",
-        "AUD": "AUD",
-    }
+    @staticmethod
+    def _normalize_label(value: str) -> str:
+        normalized = unicodedata.normalize("NFKD", value)
+        return "".join(
+            char for char in normalized
+            if not unicodedata.combining(char)
+        ).casefold()
+
+    @classmethod
+    def _validated_date(
+        cls,
+        parsed: date,
+        source_line: str,
+    ) -> tuple[str | None, str, bool]:
+        if not cls.MIN_VALID_YEAR <= parsed.year <= cls.MAX_VALID_YEAR:
+            return None, source_line, True
+        return parsed.isoformat(), source_line, False
+
+    @staticmethod
+    def _add_evidence(
+        result: InvoiceExtractionResult,
+        field_name: str,
+        source_text: str,
+    ) -> None:
+        if not source_text.strip():
+            return
+
+        result.evidence.append(
+            FieldEvidence(
+                field_name=field_name,
+                source_text=source_text.strip(),
+                extraction_method="regex",
+            )
+        )
+
+    @classmethod
+    def _add_uncertain(
+        cls,
+        result: InvoiceExtractionResult,
+        field_name: str,
+        message: str,
+    ) -> None:
+        if field_name not in result.uncertain_fields:
+            result.uncertain_fields.append(field_name)
+        if message not in result.warnings:
+            result.warnings.append(message)
 
     def extract(
         self,
         text: str,
         source_filename: str,
     ) -> InvoiceExtractionResult:
-        """Extract available invoice information from document text."""
-
         if not isinstance(text, str):
             raise TypeError("Invoice text must be a string.")
 
         if not isinstance(source_filename, str) or not source_filename.strip():
             raise ValueError("Source filename must not be empty.")
 
-        result = InvoiceExtractionResult(
-            source_filename=source_filename,
-        )
+        result = InvoiceExtractionResult(source_filename=source_filename)
 
         if not text.strip():
-            result.missing_fields = [
-                "invoice_number",
-                "invoice_date",
-                "supplier_name",
-                "customer_name",
-                "subtotal",
-                "tax",
-                "total",
-                "currency",
-                "line_items",
-            ]
+            result.missing_fields = list(self.REQUIRED_FIELDS)
             result.warnings.append(
                 "No document text was available for extraction."
             )
             return result
 
         lines = [
-            line.strip()
+            re.sub(r"\s+", " ", line).strip()
             for line in text.splitlines()
             if line.strip()
         ]
 
         values: dict[str, object] = {}
 
+        # Extract explicitly labeled fields.
         for field_name, patterns in self.FIELD_PATTERNS.items():
-            extracted = self._find_labeled_value(
-                lines,
-                patterns,
-            )
+            extracted = self._find_labeled_value(lines, patterns)
 
             if extracted is None:
                 continue
 
             raw_value, source_line = extracted
 
-            if field_name in {"subtotal", "tax", "total"}:
+            if field_name in {
+                "subtotal", "tax", "total", "discount",
+                "shipping", "amount_due", "amount_paid",
+            }:
                 amount = self._parse_amount(raw_value)
 
                 if amount is None:
-                    result.uncertain_fields.append(field_name)
-                    result.warnings.append(
-                        f"Could not reliably parse {field_name}."
+                    self._add_uncertain(
+                        result,
+                        field_name,
+                        f"Could not reliably parse {field_name}.",
                     )
                     continue
 
@@ -129,85 +338,137 @@ class InvoiceExtractor:
             else:
                 values[field_name] = raw_value.strip()
 
-            result.evidence.append(
-                FieldEvidence(
-                    field_name=field_name,
-                    source_text=source_line,
-                    extraction_method="regex",
-                )
-            )
+            self._add_evidence(result, field_name, source_line)
 
-        invoice_date = self._extract_date(lines)
+        # Receipt number fallback.
+        if "invoice_number" not in values:
+            receipt_number = self._extract_receipt_number(lines)
+            if receipt_number is not None:
+                value, source_line = receipt_number
+                values["invoice_number"] = value
+                self._add_evidence(result, "invoice_number", source_line)
 
-        if invoice_date is not None:
-            parsed_date, source_line, ambiguous = invoice_date
+        # Date extraction.
+        for field_name in ("invoice_date", "due_date", "payment_date"):
+            extracted_date = self._extract_date(lines, field_name)
+
+            if extracted_date is None:
+                continue
+
+            parsed_date, source_line, ambiguous = extracted_date
 
             if ambiguous:
-                result.uncertain_fields.append("invoice_date")
-                result.warnings.append(
-                    "Invoice date is ambiguous and was not normalized."
+                self._add_uncertain(
+                    result,
+                    field_name,
+                    f"{field_name.replace('_', ' ').title()} is ambiguous or invalid.",
                 )
             elif parsed_date is not None:
-                values["invoice_date"] = parsed_date
+                values[field_name] = parsed_date
+                self._add_evidence(result, field_name, source_line)
 
-                result.evidence.append(
-                    FieldEvidence(
-                        field_name="invoice_date",
-                        source_text=source_line,
-                        extraction_method="regex",
-                    )
+        # Supplier fallback: legal business suffix in the document header.
+        if "supplier_name" not in values:
+            supplier = self._extract_header_supplier(lines)
+
+            if supplier is not None:
+                value, source_line = supplier
+                values["supplier_name"] = value
+                self._add_evidence(result, "supplier_name", source_line)
+
+        # Portuguese receipt fallback: the tax number is often labeled
+        # "Contribuinte No" rather than "NIF".
+        if "supplier_tax_id" not in values:
+            tax_id = self._extract_tax_id(lines)
+
+            if tax_id is not None:
+                value, source_line = tax_id
+                values["supplier_tax_id"] = value
+                self._add_evidence(result, "supplier_tax_id", source_line)
+
+        # Tax summary may supply tax and taxable base when labels are absent.
+        tax_breakdown = self._extract_tax_breakdown(lines)
+
+        if tax_breakdown:
+            values["tax_breakdown"] = tax_breakdown
+
+            for item in tax_breakdown:
+                self._add_evidence(
+                    result,
+                    "tax_breakdown",
+                    item.source_text or "",
                 )
 
+            if len(tax_breakdown) == 1:
+                breakdown = tax_breakdown[0]
+
+                if "tax" not in values and breakdown.tax_amount is not None:
+                    values["tax"] = breakdown.tax_amount
+                    self._add_evidence(
+                        result,
+                        "tax",
+                        breakdown.source_text or "",
+                    )
+
+                # A taxable base is not always identical to the invoice
+                # subtotal. Only use it as subtotal for a single-rate
+                # breakdown when no separate subtotal was extracted.
+                if (
+                    "subtotal" not in values
+                    and breakdown.taxable_base is not None
+                    and breakdown.tax_amount is not None
+                ):
+                    values["subtotal"] = breakdown.taxable_base
+                    self._add_evidence(
+                        result,
+                        "subtotal",
+                        breakdown.source_text or "",
+                    )
+
+                if "total" not in values and breakdown.tax_amount is not None:
+                    if breakdown.taxable_base is not None:
+                        calculated_total = (
+                            breakdown.taxable_base + breakdown.tax_amount
+                        )
+                        values["total"] = calculated_total
+                        self._add_evidence(
+                            result,
+                            "total",
+                            breakdown.source_text or "",
+                        )
+
+        # Currency.
         currency = self._extract_currency(text)
 
         if currency is not None:
             currency_code, source_line, ambiguous = currency
 
             if ambiguous:
-                result.uncertain_fields.append("currency")
-                result.warnings.append(
-                    "Currency symbol is ambiguous; currency was not assigned."
+                self._add_uncertain(
+                    result,
+                    "currency",
+                    "Currency symbol is ambiguous; currency was not assigned.",
                 )
             else:
                 values["currency"] = currency_code
+                self._add_evidence(result, "currency", source_line)
 
-                result.evidence.append(
-                    FieldEvidence(
-                        field_name="currency",
-                        source_text=source_line,
-                        extraction_method="regex",
-                    )
-                )
-
+        # Line items.
         line_items = self._extract_line_items(lines)
 
         for item in line_items:
-            result.evidence.append(
-                FieldEvidence(
-                    field_name="line_items",
-                    source_text=item.source_text or "",
-                    extraction_method="regex",
-                )
+            self._add_evidence(
+                result,
+                "line_items",
+                item.source_text or "",
             )
 
-        result.invoice = InvoiceData(
-            **values,
-            line_items=line_items,
-        )
+        values["line_items"] = line_items
 
-        required_fields = [
-            "invoice_number",
-            "invoice_date",
-            "supplier_name",
-            "customer_name",
-            "subtotal",
-            "tax",
-            "total",
-            "currency",
-            "line_items",
-        ]
+        result.invoice = InvoiceData(**values)
 
-        for field_name in required_fields:
+        # Use the same required-field definition as the empty-document path.
+        for field_name in self.REQUIRED_FIELDS:
             field_value = getattr(result.invoice, field_name)
 
             if field_value is None or field_value == []:
@@ -221,8 +482,6 @@ class InvoiceExtractor:
         lines: list[str],
         patterns: list[str],
     ) -> tuple[str, str] | None:
-        """Find the first value matching one of the supplied labels."""
-
         for line in lines:
             for pattern in patterns:
                 match = re.search(
@@ -233,67 +492,212 @@ class InvoiceExtractor:
 
                 if match:
                     value = match.group(1).strip()
-
                     if value:
                         return value, line
 
         return None
 
-    @staticmethod
-    def _parse_amount(value: str) -> Decimal | None:
-        """Parse a monetary amount without using floating-point arithmetic."""
-
-        cleaned = value.strip()
-
-        cleaned = re.sub(
-            r"^(?:BDT|USD|EUR|GBP|INR|Tk\.?|αº│)\s*",
-            "",
-            cleaned,
-            flags=re.IGNORECASE,
+    @classmethod
+    def _extract_receipt_number(
+        cls,
+        lines: list[str],
+    ) -> tuple[str, str] | None:
+        patterns = (
+            r"\b(FS\s+[A-Z0-9]+/\d{3,})\b",
+            r"\b(?:fatura\s+simplificada\s+nr\.?)\s*[:#-]?\s*([A-Z0-9][A-Z0-9/_-]+)",
         )
 
-        cleaned = cleaned.replace(",", "")
-        cleaned = cleaned.replace(chr(8364), '')
-        cleaned = cleaned.replace("αº│", "").strip()
+        for line in lines:
+            for pattern in patterns:
+                match = re.search(pattern, line, re.IGNORECASE)
+                if match:
+                    return match.group(1).strip(" '\""), line
 
-        if cleaned.startswith("(") and cleaned.endswith(")"):
-            cleaned = "-" + cleaned[1:-1].strip()
+        return None
 
-        cleaned = cleaned.replace(" ", "")
+    @classmethod
+    def _extract_header_supplier(
+        cls,
+        lines: list[str],
+    ) -> tuple[str, str] | None:
+        excluded = re.compile(
+            r"\b(?:fatura|factura|invoice|simplificada|original|"
+            r"contribuinte|nif|tel|telefone|taxa|total)\b",
+            re.IGNORECASE,
+        )
+
+        for line in lines[:12]:
+            candidate = line.strip(" \t,;:-")
+
+            if len(candidate) < 4:
+                continue
+
+            if cls.SUPPLIER_SUFFIX_PATTERN.search(candidate):
+                if re.search(r"\d{4,}", candidate):
+                    continue
+                if excluded.search(candidate):
+                    continue
+                return candidate, line
+
+        return None
+
+    @staticmethod
+    def _extract_tax_id(
+        lines: list[str],
+    ) -> tuple[str, str] | None:
+        pattern = re.compile(
+            r"\b(?:NIF|VAT\s*(?:NO|NUMBER)?|"
+            r"Contribuinte\s*(?:No\.?|N[º°.]?)?)\s*[:#-]?\s*"
+            r"([A-Z0-9][A-Z0-9./-]{5,})",
+            re.IGNORECASE,
+        )
+
+        for line in lines[:20]:
+            match = pattern.search(line)
+            if match:
+                return match.group(1).strip(), line
+
+        return None
+
+    @staticmethod
+    def _parse_amount(value: str) -> Decimal | None:
+        if not isinstance(value, str):
+            return None
+
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+
+        negative = cleaned.startswith("(") and cleaned.endswith(")")
+        if negative:
+            cleaned = cleaned[1:-1].strip()
+
+        cleaned = re.sub(
+            r"(?i)\b(?:BDT|USD|EUR|GBP|INR|JPY|CNY|CAD|AUD|CHF|"
+            r"BRL|MXN|AED|SAR|PKR|NPR|SGD|HKD|NZD|ZAR|TRY|PLN|"
+            r"SEK|NOK|DKK|Tk\.?)\b",
+            "",
+            cleaned,
+        )
+
+        for symbol in (
+            "€", "£", "৳", "₹", "¥", "$", "₩",
+            "د.إ", "ر.س",
+        ):
+            cleaned = cleaned.replace(symbol, "")
+
+        cleaned = (
+            cleaned.replace("\u00a0", "")
+            .replace("\u202f", "")
+            .replace(" ", "")
+        )
+
+        # Keep only a numeric token at the beginning of the remaining value.
+        match = re.match(r"^[+-]?\d[\d.,]*", cleaned)
+        if not match:
+            return None
+
+        cleaned = match.group(0)
+
+        sign = ""
+        if cleaned.startswith(("-", "+")):
+            sign = cleaned[0]
+            cleaned = cleaned[1:]
+
+        if not cleaned or not any(char.isdigit() for char in cleaned):
+            return None
+
+        comma_count = cleaned.count(",")
+        dot_count = cleaned.count(".")
+
+        if comma_count and dot_count:
+            decimal_separator = (
+                "," if cleaned.rfind(",") > cleaned.rfind(".") else "."
+            )
+            grouping_separator = (
+                "." if decimal_separator == "," else ","
+            )
+            cleaned = cleaned.replace(grouping_separator, "")
+            cleaned = cleaned.replace(decimal_separator, ".")
+
+        elif comma_count:
+            parts = cleaned.split(",")
+
+            if comma_count == 1 and len(parts[-1]) in (1, 2):
+                cleaned = ".".join(parts)
+            elif all(len(part) == 3 for part in parts[1:]):
+                cleaned = "".join(parts)
+            else:
+                return None
+
+        elif dot_count:
+            parts = cleaned.split(".")
+
+            if dot_count > 1:
+                if all(len(part) == 3 for part in parts[1:]):
+                    cleaned = "".join(parts)
+                else:
+                    return None
+
+            elif len(parts[-1]) == 3 and len(parts[0]) <= 3:
+                # A single separator with three trailing digits can be
+                # a thousands separator. Do not assume it is decimal.
+                cleaned = "".join(parts)
+
+        cleaned = sign + cleaned
+
+        if negative:
+            cleaned = "-" + cleaned.lstrip("+-")
 
         try:
             amount = Decimal(cleaned)
-
-            if not amount.is_finite():
-                return None
-
-            return amount
-
+            return amount if amount.is_finite() else None
         except InvalidOperation:
             return None
 
-    @staticmethod
+    @classmethod
     def _extract_date(
+        cls,
         lines: list[str],
+        field_name: str = "invoice_date",
     ) -> tuple[str | None, str, bool] | None:
-        """Parse an explicitly labelled date conservatively."""
+        label_pattern = cls.DATE_LABELS.get(
+            field_name,
+            cls.DATE_LABELS["invoice_date"],
+        )
+
+        date_pattern = re.compile(
+            rf"^\s*(?:{label_pattern})\s*[:：-]\s*(.+?)\s*$",
+            re.IGNORECASE,
+        )
+
+        formats = (
+            "%Y-%m-%d",
+            "%Y/%m/%d",
+            "%d-%b-%Y",
+            "%d %b %Y",
+            "%d-%B-%Y",
+            "%d %B %Y",
+            "%B %d, %Y",
+            "%b %d, %Y",
+        )
 
         for line in lines:
-            match = InvoiceExtractor.DATE_PATTERN.search(line)
+            match = date_pattern.search(line)
 
-            if not match:
+            if match:
+                raw_date = match.group(1).strip()
+            elif field_name == "invoice_date":
+                match = re.search(
+                    r"\b(\d{4}[-/]\d{2}[-/]\d{2})"
+                    r"(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?",
+                    line,
+                )
+                if not match:
+                    continue
+                raw_date = match.group(1)
+            else:
                 continue
-
-            raw_date = match.group(1).strip()
-
-            formats = (
-                "%Y-%m-%d",
-                "%Y/%m/%d",
-                "%d-%b-%Y",
-                "%d %b %Y",
-                "%d-%B-%Y",
-                "%d %B %Y",
-            )
 
             for date_format in formats:
                 try:
@@ -301,9 +705,27 @@ class InvoiceExtractor:
                         raw_date,
                         date_format,
                     ).date()
+                    return cls._validated_date(parsed, line)
+                except ValueError:
+                    continue
 
-                    return parsed.isoformat(), line, False
+            normalized_date = raw_date.casefold()
 
+            for localized, english in cls.MONTH_NAMES.items():
+                normalized_date = re.sub(
+                    rf"\b{re.escape(localized)}\b",
+                    english,
+                    normalized_date,
+                    flags=re.IGNORECASE,
+                )
+
+            for date_format in formats:
+                try:
+                    parsed = datetime.strptime(
+                        normalized_date,
+                        date_format,
+                    ).date()
+                    return cls._validated_date(parsed, line)
                 except ValueError:
                     continue
 
@@ -317,18 +739,20 @@ class InvoiceExtractor:
                 second = int(numeric_match.group(2))
                 year = int(numeric_match.group(3))
 
-                # A date such as 03/04/2026 is ambiguous.
+                if not cls.MIN_VALID_YEAR <= year <= cls.MAX_VALID_YEAR:
+                    return None, line, True
+
+                # If both components can be months, do not guess locale.
                 if first <= 12 and second <= 12:
                     return None, line, True
 
                 try:
                     if first > 12:
-                        parsed = datetime(year, second, first).date()
+                        parsed = date(year, second, first)
                     else:
-                        parsed = datetime(year, first, second).date()
+                        parsed = date(year, first, second)
 
-                    return parsed.isoformat(), line, False
-
+                    return cls._validated_date(parsed, line)
                 except ValueError:
                     return None, line, True
 
@@ -341,70 +765,260 @@ class InvoiceExtractor:
         cls,
         text: str,
     ) -> tuple[str | None, str, bool] | None:
-        """Identify explicit currency codes or unambiguous symbols."""
-
         for line in text.splitlines():
             for code, currency in cls.CURRENCY_CODES.items():
                 match = re.search(
-                    rf"\b{code}\b",
+                    rf"\b{re.escape(code)}\b",
                     line,
                     flags=re.IGNORECASE,
                 )
-
                 if match:
                     return currency, line.strip(), False
 
-            if re.search(r"\bBDT\b|\bTk\.?\b|αº│", line, re.IGNORECASE):
+            if re.search(r"\bBDT\b|\bTk\.?\b|৳", line, re.IGNORECASE):
                 return "BDT", line.strip(), False
 
-            if "Γé¼" in line:
+            if re.search(r"\b(?:euros?|eur)\b", line, re.IGNORECASE):
                 return "EUR", line.strip(), False
 
-            if "┬ú" in line:
+            if re.search(r"\b(?:pounds?|gbp)\b", line, re.IGNORECASE):
                 return "GBP", line.strip(), False
 
-            if any(ord(char) == 8364 for char in line):
+            if re.search(r"\b(?:rupees?|inr)\b", line, re.IGNORECASE):
+                return "INR", line.strip(), False
+
+            if "€" in line:
                 return "EUR", line.strip(), False
-            if "$" in line:
+
+            if "£" in line:
+                return "GBP", line.strip(), False
+
+            if "₹" in line:
+                return "INR", line.strip(), False
+
+            if "$" in line or "¥" in line:
                 return None, line.strip(), True
 
         return None
+
+    @classmethod
+    def _extract_tax_breakdown(
+        cls,
+        lines: list[str],
+    ) -> list[InvoiceTaxBreakdown]:
+        results: list[InvoiceTaxBreakdown] = []
+
+        for line in lines:
+            match = re.match(
+                r"^\s*(?P<rate>\d{1,2}(?:[.,]\d+)?\s*%)\s+"
+                r"(?P<base>\d[\d.,]*)\s+"
+                r"(?P<tax>\d[\d.,]*)"
+                r"(?:\s+(?P<total>\d[\d.,]*))?\s*$",
+                line,
+            )
+
+            if not match:
+                continue
+
+            rate_text = match.group("rate").replace("%", "").strip()
+            rate = cls._parse_amount(rate_text)
+            base = cls._parse_amount(match.group("base"))
+            tax = cls._parse_amount(match.group("tax"))
+
+            if rate is None or base is None or tax is None:
+                continue
+
+            # Avoid treating arbitrary percentage-led product rows as
+            # tax summaries unless their numeric structure is consistent.
+            if base < 0 or tax < 0:
+                continue
+
+            results.append(
+                InvoiceTaxBreakdown(
+                    tax_category="VAT",
+                    tax_rate=rate,
+                    taxable_base=base,
+                    tax_amount=tax,
+                    source_text=line,
+                )
+            )
+
+        return results
 
     @classmethod
     def _extract_line_items(
         cls,
         lines: list[str],
     ) -> list[InvoiceLineItem]:
-        """Extract rows matching a conservative four-column pattern."""
+        excluded_descriptions = re.compile(
+            r"\b(?:subtotal|grand total|tax|vat|total due|total|"
+            r"iva|tva|mwst|btw|impuesto|steuer|imposta|"
+            r"items|itens|quantidade|quantity|description|"
+            r"descrição|descricao|valor|base|taxa|"
+            r"taxa valor|valor iva|base imp)\b",
+            re.IGNORECASE,
+        )
 
         items: list[InvoiceLineItem] = []
+        consumed_indexes: set[int] = set()
 
-        for line in lines:
+        # First pass: quantity x unit price = line amount.
+        # Example: "4 X 1,25 5.00".
+        for index, line in enumerate(lines):
+            match = cls.MULTIPLIED_LINE_ITEM_PATTERN.match(line)
+            if not match:
+                continue
+
+            quantity = cls._parse_amount(match.group("quantity"))
+            unit_price = cls._parse_amount(match.group("unit_price"))
+            amount = cls._parse_amount(match.group("amount"))
+
+            if (
+                quantity is None
+                or unit_price is None
+                or amount is None
+                or quantity <= 0
+                or unit_price < 0
+                or amount < 0
+            ):
+                continue
+
+            description = None
+            tax_rate = None
+            description_index = index - 1
+
+            if description_index >= 0:
+                candidate = lines[description_index]
+                vat_match = cls.VAT_DESCRIPTION_PATTERN.match(candidate)
+
+                if vat_match:
+                    tax_rate = cls._parse_amount(
+                        vat_match.group("vat").replace("%", "").strip()
+                    )
+                    description = vat_match.group("description").strip()
+                else:
+                    description = candidate.strip()
+
+                if (
+                    not description
+                    or excluded_descriptions.search(
+                        cls._normalize_label(description)
+                    )
+                    or re.fullmatch(r"[\d\s.,%+-]+", description)
+                ):
+                    description = None
+                    tax_rate = None
+
+            items.append(
+                InvoiceLineItem(
+                    description=description,
+                    quantity=quantity,
+                    unit_price=unit_price,
+                    tax_rate=tax_rate,
+                    amount=amount,
+                    line_total=amount,
+                    source_text=(
+                        f"{lines[description_index]} | {line}"
+                        if description is not None
+                        else line
+                    ),
+                )
+            )
+
+            consumed_indexes.add(index)
+            if description_index >= 0 and description is not None:
+                consumed_indexes.add(description_index)
+
+        # Second pass: split description and quantity/price/VAT rows.
+        # Example:
+        # BRUSHING MEDIO
+        # 1 10,20 23%
+        for index, line in enumerate(lines):
+            if index in consumed_indexes:
+                continue
+
+            match = cls.SPLIT_LINE_ITEM_PATTERN.match(line)
+            if not match:
+                continue
+
+            description_index = index - 1
+            if description_index < 0:
+                continue
+
+            description = lines[description_index].strip()
+
+            if (
+                not description
+                or excluded_descriptions.search(
+                    cls._normalize_label(description)
+                )
+                or re.fullmatch(r"[\d\s.,%+-]+", description)
+            ):
+                continue
+
+            quantity = cls._parse_amount(match.group("quantity"))
+            unit_price = cls._parse_amount(match.group("unit_price"))
+            tax_rate = cls._parse_amount(
+                match.group("vat").replace("%", "").strip()
+            )
+
+            if (
+                quantity is None
+                or unit_price is None
+                or tax_rate is None
+                or quantity <= 0
+                or unit_price < 0
+            ):
+                continue
+
+            amount = quantity * unit_price
+
+            items.append(
+                InvoiceLineItem(
+                    description=description,
+                    quantity=quantity,
+                    unit_price=unit_price,
+                    tax_rate=tax_rate,
+                    amount=amount,
+                    line_total=amount,
+                    source_text=f"{description} | {line}",
+                )
+            )
+
+            consumed_indexes.add(index)
+            consumed_indexes.add(description_index)
+
+        # Third pass: conventional single-line item rows.
+        for index, line in enumerate(lines):
+            if index in consumed_indexes:
+                continue
+
+            if cls.VAT_SUMMARY_PATTERN.match(line):
+                continue
+
             match = cls.LINE_ITEM_PATTERN.match(line)
-
             if not match:
                 continue
 
             description = match.group("description").strip()
 
-            # Avoid interpreting labelled invoice totals as products.
-            if re.search(
-                r"\b(subtotal|grand total|tax|vat|total due)\b",
-                description,
-                re.IGNORECASE,
+            if excluded_descriptions.search(
+                cls._normalize_label(description)
             ):
                 continue
 
-            try:
-                quantity = Decimal(match.group("quantity"))
-                unit_price = Decimal(
-                    match.group("unit_price").replace(",", "")
-                )
-                amount = Decimal(
-                    match.group("amount").replace(",", "")
-                )
+            quantity = cls._parse_amount(match.group("quantity"))
+            unit_price = cls._parse_amount(match.group("unit_price"))
+            amount = cls._parse_amount(match.group("amount"))
 
-            except InvalidOperation:
+            if (
+                quantity is None
+                or unit_price is None
+                or amount is None
+                or quantity <= 0
+                or unit_price < 0
+                or amount < 0
+            ):
                 continue
 
             items.append(
@@ -413,6 +1027,7 @@ class InvoiceExtractor:
                     quantity=quantity,
                     unit_price=unit_price,
                     amount=amount,
+                    line_total=amount,
                     source_text=line,
                 )
             )

@@ -11,16 +11,16 @@
 | Document processing failure rate | 0.00% |
 | Fully correct document rate (all 9 expected fields) | 100.00% |
 | Field-level exact-match accuracy | 100.00% (27/27) |
-| Mean processing + extraction time | 0.029617 s |
-| Median processing + extraction time | 0.029257 s |
+| Mean processing + extraction time | 0.026876 s |
+| Median processing + extraction time | 0.017176 s |
 
 ## Per-document results
 
 | Document | Processing | Correct fields | Field accuracy | Time (s) |
 |---|---|---:|---:|---:|
-| synthetic_invoice_001.pdf | Success | 9/9 | 100.00% | 0.034366 |
-| synthetic_invoice_002.pdf | Success | 9/9 | 100.00% | 0.029257 |
-| synthetic_invoice_003.pdf | Success | 9/9 | 100.00% | 0.025227 |
+| synthetic_invoice_001.pdf | Success | 9/9 | 100.00% | 0.048179 |
+| synthetic_invoice_002.pdf | Success | 9/9 | 100.00% | 0.017176 |
+| synthetic_invoice_003.pdf | Success | 9/9 | 100.00% | 0.015274 |
 
 ## Field-level details
 
