@@ -12,7 +12,7 @@ from fastapi import (
     UploadFile,
 )
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.database.models import (
@@ -34,7 +34,10 @@ from app.services.document_service import (
     DocumentService,
     SUPPORTED_EXTENSIONS,
 )
+from app.core.security import install_security, validate_file_signature
 from app.services.file_storage import LocalFileStorage
+from app.services.job_queue import start_job_worker, stop_job_worker
+from app.services.semantic_search import SemanticSearchService
 from app.validation.invoice_validator import InvoiceValidator
 
 
@@ -53,6 +56,9 @@ repository = DocumentRepository()
 storage = LocalFileStorage()
 validator = InvoiceValidator()
 cross_document_verifier = CrossDocumentVerifier()
+semantic_search_service = SemanticSearchService()
+
+install_security(app)
 
 
 def get_db():
@@ -67,6 +73,12 @@ def get_db():
 @app.on_event("startup")
 def startup() -> None:
     initialize_database(engine)
+    start_job_worker(lambda: SessionLocal(), process_document_background)
+
+
+@app.on_event("shutdown")
+def shutdown() -> None:
+    stop_job_worker()
 
 
 class InvoiceCorrectionRequest(BaseModel):
@@ -181,6 +193,35 @@ def process_document_background(document_id: int) -> None:
 
         session.commit()
 
+        # Semantic indexing is deliberately separate from invoice processing.
+        # A missing local model or embedding error must not change a successful
+        # extraction into a failed document.
+        latest_attempt = get_latest_attempt(session, document_id)
+        attempt_id = (
+            latest_attempt.id
+            if latest_attempt is not None
+            and latest_attempt.status == "completed"
+            else None
+        )
+
+        if attempt_id is not None:
+            indexing_session = SessionLocal()
+            try:
+                attempt_to_index = indexing_session.get(
+                    ProcessingAttempt,
+                    attempt_id,
+                )
+                if attempt_to_index is not None:
+                    semantic_search_service.index_attempt(
+                        indexing_session,
+                        attempt_to_index,
+                    )
+                    indexing_session.commit()
+            except Exception:
+                indexing_session.rollback()
+            finally:
+                indexing_session.close()
+
     except Exception:
         session.rollback()
 
@@ -233,6 +274,8 @@ async def upload_documents(
                 raise ValueError(
                     f"Unsupported file format: {filename}"
                 )
+
+            validate_file_signature(filename, file_bytes)
 
             storage_path = storage.save(
                 filename=filename,
@@ -538,6 +581,7 @@ def get_document_results(
 @app.get("/api/documents/search")
 def search_documents(
     q: str | None = None,
+    mode: str = "keyword",
     status: str | None = None,
     supplier: str | None = None,
     invoice_number: str | None = None,
@@ -545,6 +589,7 @@ def search_documents(
     offset: int = 0,
     session: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    """Search documents by keyword, semantic similarity, or a hybrid score."""
 
     if limit < 1 or limit > 200:
         raise HTTPException(
@@ -557,6 +602,66 @@ def search_documents(
             status_code=400,
             detail="Offset cannot be negative.",
         )
+
+    normalized_mode = mode.strip().lower()
+    if normalized_mode not in {"keyword", "semantic", "hybrid"}:
+        raise HTTPException(
+            status_code=400,
+            detail="Search mode must be keyword, semantic, or hybrid.",
+        )
+
+    if normalized_mode in {"semantic", "hybrid"}:
+        if not q or not q.strip():
+            raise HTTPException(
+                status_code=400,
+                detail="A non-empty search query is required for semantic and hybrid search.",
+            )
+
+        try:
+            semantic_search_service.index_missing_attempts(
+                session,
+                status=status,
+                supplier=supplier,
+                invoice_number=invoice_number,
+            )
+            ranked_results = semantic_search_service.search_documents(
+                session,
+                query=q.strip(),
+                mode=normalized_mode,
+                status=status,
+                supplier=supplier,
+                invoice_number=invoice_number,
+            )
+            session.flush()
+        except Exception as exc:
+            session.rollback()
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "Semantic search is unavailable. Confirm that FastEmbed is "
+                    "installed and its local embedding model is accessible."
+                ),
+            ) from exc
+
+        total = len(ranked_results)
+        page = ranked_results[offset : offset + limit]
+
+        return {
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+            "mode": normalized_mode,
+            "documents": [
+                {
+                    **document_summary(
+                        document,
+                        get_latest_attempt(session, document.id),
+                    ),
+                    "search_score": round(score, 6),
+                }
+                for document, score in page
+            ],
+        }
 
     statement = (
         select(DocumentRecord)
@@ -624,6 +729,7 @@ def search_documents(
         "total": total,
         "limit": limit,
         "offset": offset,
+        "mode": "keyword",
         "documents": [
             document_summary(
                 document,

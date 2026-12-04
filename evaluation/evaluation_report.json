@@ -1,0 +1,1566 @@
+{
+  "review_flag_recall": 1.0,
+  "review_false_alarm_rate": 0.0,
+  "mode": "rules only",
+  "documents_valid": 74,
+  "documents_corrupt": 5,
+  "processing_success_rate": 1.0,
+  "processing_failure_rate": 0.0,
+  "field_accuracy": 0.933933933933934,
+  "field_missing_rate": 0.05555555555555555,
+  "field_wrong_rate": 0.010510510510510511,
+  "fully_correct_doc_rate": 0.918918918918919,
+  "corrupt_files_handled_gracefully": 5,
+  "corrupt_files_total": 5,
+  "time_mean_s": 0.8703364108108184,
+  "time_median_s": 0.016853149999406014,
+  "time_p95_s": 3.8040990000008605,
+  "big_pdf": {
+    "pages": 1000,
+    "seconds": 0.4216113000002224,
+    "error": null,
+    "fields": {
+      "invoice_number": "correct",
+      "invoice_date": "correct",
+      "supplier_name": "correct",
+      "customer_name": "correct",
+      "subtotal": "correct",
+      "tax": "correct",
+      "total": "correct",
+      "currency": "correct",
+      "line_items": "correct"
+    }
+  },
+  "by_kind": {
+    "csv_keyvalue": {
+      "n": 4,
+      "success": 1.0,
+      "field_accuracy": 1.0,
+      "mean_s": 0.009943324999767356
+    },
+    "csv_tabular": {
+      "n": 4,
+      "success": 1.0,
+      "field_accuracy": 1.0,
+      "mean_s": 0.010828125000443833
+    },
+    "digital_pdf": {
+      "n": 20,
+      "success": 1.0,
+      "field_accuracy": 1.0,
+      "mean_s": 0.013147930000104679
+    },
+    "jpg": {
+      "n": 6,
+      "success": 1.0,
+      "field_accuracy": 1.0,
+      "mean_s": 1.7637085833333306
+    },
+    "png": {
+      "n": 6,
+      "success": 1.0,
+      "field_accuracy": 1.0,
+      "mean_s": 1.7390300833330912
+    },
+    "poor_quality_image": {
+      "n": 6,
+      "success": 1.0,
+      "field_accuracy": 0.18518518518518517,
+      "mean_s": 3.8752781500000615
+    },
+    "scanned_pdf": {
+      "n": 6,
+      "success": 1.0,
+      "field_accuracy": 1.0,
+      "mean_s": 2.0586982833334937
+    },
+    "tiff": {
+      "n": 4,
+      "success": 1.0,
+      "field_accuracy": 1.0,
+      "mean_s": 1.786043124999651
+    },
+    "xlsx_keyvalue": {
+      "n": 8,
+      "success": 1.0,
+      "field_accuracy": 1.0,
+      "mean_s": 0.015371749999985695
+    },
+    "xlsx_multi_sheet": {
+      "n": 4,
+      "success": 1.0,
+      "field_accuracy": 1.0,
+      "mean_s": 0.016238849999808735
+    },
+    "xlsx_tabular": {
+      "n": 6,
+      "success": 1.0,
+      "field_accuracy": 1.0,
+      "mean_s": 0.017742916666672198
+    }
+  },
+  "by_field": {
+    "invoice_number": 0.9459459459459459,
+    "invoice_date": 0.9324324324324325,
+    "supplier_name": 0.918918918918919,
+    "customer_name": 0.918918918918919,
+    "subtotal": 0.918918918918919,
+    "tax": 0.918918918918919,
+    "total": 0.9459459459459459,
+    "currency": 0.9864864864864865,
+    "line_items": 0.918918918918919
+  },
+  "results": [
+    {
+      "file": "digital_pdf_01.pdf",
+      "kind": "digital_pdf",
+      "seconds": 0.06281510000007984,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "digital_pdf_02.pdf",
+      "kind": "digital_pdf",
+      "seconds": 0.012056900000970927,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "digital_pdf_03.pdf",
+      "kind": "digital_pdf",
+      "seconds": 0.011555799999769079,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "digital_pdf_04.pdf",
+      "kind": "digital_pdf",
+      "seconds": 0.011594699999477598,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "digital_pdf_05.pdf",
+      "kind": "digital_pdf",
+      "seconds": 0.009653499999330961,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "digital_pdf_06.pdf",
+      "kind": "digital_pdf",
+      "seconds": 0.010505000000193832,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "digital_pdf_07.pdf",
+      "kind": "digital_pdf",
+      "seconds": 0.00958859999991546,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "digital_pdf_08.pdf",
+      "kind": "digital_pdf",
+      "seconds": 0.009215300000505522,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "digital_pdf_09.pdf",
+      "kind": "digital_pdf",
+      "seconds": 0.010858300000109011,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "digital_pdf_10.pdf",
+      "kind": "digital_pdf",
+      "seconds": 0.01060700000016368,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "digital_pdf_11.pdf",
+      "kind": "digital_pdf",
+      "seconds": 0.01018590000057884,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "digital_pdf_12.pdf",
+      "kind": "digital_pdf",
+      "seconds": 0.01008189999993192,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "digital_pdf_13.pdf",
+      "kind": "digital_pdf",
+      "seconds": 0.009318899999925634,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "digital_pdf_14.pdf",
+      "kind": "digital_pdf",
+      "seconds": 0.011787200000981102,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "digital_pdf_15.pdf",
+      "kind": "digital_pdf",
+      "seconds": 0.011325299999953131,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "digital_pdf_16.pdf",
+      "kind": "digital_pdf",
+      "seconds": 0.010718700001234538,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "digital_pdf_17.pdf",
+      "kind": "digital_pdf",
+      "seconds": 0.011440099999163067,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "digital_pdf_18.pdf",
+      "kind": "digital_pdf",
+      "seconds": 0.010447000000567641,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "digital_pdf_19.pdf",
+      "kind": "digital_pdf",
+      "seconds": 0.009352299999591196,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "digital_pdf_20.pdf",
+      "kind": "digital_pdf",
+      "seconds": 0.009851099999650614,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "scanned_pdf_01.pdf",
+      "kind": "scanned_pdf",
+      "seconds": 2.2002057999998215,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "scanned_pdf_02.pdf",
+      "kind": "scanned_pdf",
+      "seconds": 1.985848399999668,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "scanned_pdf_03.pdf",
+      "kind": "scanned_pdf",
+      "seconds": 2.0358227000015177,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "scanned_pdf_04.pdf",
+      "kind": "scanned_pdf",
+      "seconds": 2.005217800000537,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "scanned_pdf_05.pdf",
+      "kind": "scanned_pdf",
+      "seconds": 2.0051610999998957,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "scanned_pdf_06.pdf",
+      "kind": "scanned_pdf",
+      "seconds": 2.1199338999995234,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "png_01.png",
+      "kind": "png",
+      "seconds": 1.732022700000016,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "png_02.png",
+      "kind": "png",
+      "seconds": 1.7509936999995261,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "png_03.png",
+      "kind": "png",
+      "seconds": 1.7325150999986363,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "png_04.png",
+      "kind": "png",
+      "seconds": 1.7297892999995383,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "png_05.png",
+      "kind": "png",
+      "seconds": 1.7810141000009025,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "png_06.png",
+      "kind": "png",
+      "seconds": 1.7078455999999278,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "jpg_01.jpg",
+      "kind": "jpg",
+      "seconds": 1.752723399999013,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "jpg_02.jpg",
+      "kind": "jpg",
+      "seconds": 1.7118592999995599,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "jpg_03.jpg",
+      "kind": "jpg",
+      "seconds": 1.7632876000006945,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "jpg_04.jpg",
+      "kind": "jpg",
+      "seconds": 1.8551007999994908,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "jpg_05.jpg",
+      "kind": "jpg",
+      "seconds": 1.7629892000004475,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "jpg_06.jpg",
+      "kind": "jpg",
+      "seconds": 1.7362912000007782,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "tiff_01.tiff",
+      "kind": "tiff",
+      "seconds": 1.7584877999997843,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "tiff_02.tiff",
+      "kind": "tiff",
+      "seconds": 1.7745901999987836,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "tiff_03.tiff",
+      "kind": "tiff",
+      "seconds": 1.7497442000003502,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "tiff_04.tiff",
+      "kind": "tiff",
+      "seconds": 1.8613502999996854,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "poor_quality_image_01.png",
+      "kind": "poor_quality_image",
+      "seconds": 4.031224000000293,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "missing",
+        "invoice_date": "missing",
+        "supplier_name": "missing",
+        "customer_name": "wrong",
+        "subtotal": "missing",
+        "tax": "wrong",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "missing"
+      },
+      "flagged": true
+    },
+    {
+      "file": "poor_quality_image_02.png",
+      "kind": "poor_quality_image",
+      "seconds": 3.9578611999986606,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "missing",
+        "invoice_date": "missing",
+        "supplier_name": "missing",
+        "customer_name": "missing",
+        "subtotal": "missing",
+        "tax": "missing",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "missing"
+      },
+      "flagged": true
+    },
+    {
+      "file": "poor_quality_image_03.png",
+      "kind": "poor_quality_image",
+      "seconds": 4.207569199999853,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "wrong",
+        "invoice_date": "missing",
+        "supplier_name": "missing",
+        "customer_name": "missing",
+        "subtotal": "missing",
+        "tax": "missing",
+        "total": "missing",
+        "currency": "missing",
+        "line_items": "wrong"
+      },
+      "flagged": true
+    },
+    {
+      "file": "poor_quality_image_04.png",
+      "kind": "poor_quality_image",
+      "seconds": 3.828813899999659,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "wrong",
+        "customer_name": "missing",
+        "subtotal": "missing",
+        "tax": "missing",
+        "total": "missing",
+        "currency": "correct",
+        "line_items": "missing"
+      },
+      "flagged": true
+    },
+    {
+      "file": "poor_quality_image_05.png",
+      "kind": "poor_quality_image",
+      "seconds": 3.4221016000010422,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "missing",
+        "supplier_name": "missing",
+        "customer_name": "missing",
+        "subtotal": "missing",
+        "tax": "missing",
+        "total": "missing",
+        "currency": "correct",
+        "line_items": "wrong"
+      },
+      "flagged": true
+    },
+    {
+      "file": "poor_quality_image_06.png",
+      "kind": "poor_quality_image",
+      "seconds": 3.8040990000008605,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "missing",
+        "invoice_date": "missing",
+        "supplier_name": "missing",
+        "customer_name": "missing",
+        "subtotal": "missing",
+        "tax": "wrong",
+        "total": "missing",
+        "currency": "correct",
+        "line_items": "missing"
+      },
+      "flagged": true
+    },
+    {
+      "file": "xlsx_keyvalue_01.xlsx",
+      "kind": "xlsx_keyvalue",
+      "seconds": 0.01747380000051635,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "xlsx_keyvalue_02.xlsx",
+      "kind": "xlsx_keyvalue",
+      "seconds": 0.014181200000166427,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "xlsx_keyvalue_03.xlsx",
+      "kind": "xlsx_keyvalue",
+      "seconds": 0.014247099999920465,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "xlsx_keyvalue_04.xlsx",
+      "kind": "xlsx_keyvalue",
+      "seconds": 0.016414899999290355,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "xlsx_keyvalue_05.xlsx",
+      "kind": "xlsx_keyvalue",
+      "seconds": 0.017291399999521673,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "xlsx_keyvalue_06.xlsx",
+      "kind": "xlsx_keyvalue",
+      "seconds": 0.014713599999595317,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "xlsx_keyvalue_07.xlsx",
+      "kind": "xlsx_keyvalue",
+      "seconds": 0.014051800000743242,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "xlsx_keyvalue_08.xlsx",
+      "kind": "xlsx_keyvalue",
+      "seconds": 0.014600200000131736,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "xlsx_multi_sheet_01.xlsx",
+      "kind": "xlsx_multi_sheet",
+      "seconds": 0.014935100000002421,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "xlsx_multi_sheet_02.xlsx",
+      "kind": "xlsx_multi_sheet",
+      "seconds": 0.01621039999918139,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "xlsx_multi_sheet_03.xlsx",
+      "kind": "xlsx_multi_sheet",
+      "seconds": 0.015812200001164456,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "xlsx_multi_sheet_04.xlsx",
+      "kind": "xlsx_multi_sheet",
+      "seconds": 0.017997699998886674,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "xlsx_tabular_01.xlsx",
+      "kind": "xlsx_tabular",
+      "seconds": 0.016368599999623257,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "xlsx_tabular_02.xlsx",
+      "kind": "xlsx_tabular",
+      "seconds": 0.017848800000138,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "xlsx_tabular_03.xlsx",
+      "kind": "xlsx_tabular",
+      "seconds": 0.017926699998497497,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "xlsx_tabular_04.xlsx",
+      "kind": "xlsx_tabular",
+      "seconds": 0.01811740000084683,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "xlsx_tabular_05.xlsx",
+      "kind": "xlsx_tabular",
+      "seconds": 0.018060600001263083,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "xlsx_tabular_06.xlsx",
+      "kind": "xlsx_tabular",
+      "seconds": 0.018135399999664514,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "csv_keyvalue_01.csv",
+      "kind": "csv_keyvalue",
+      "seconds": 0.012626199999431265,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "csv_keyvalue_02.csv",
+      "kind": "csv_keyvalue",
+      "seconds": 0.007867000000260305,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "csv_keyvalue_03.csv",
+      "kind": "csv_keyvalue",
+      "seconds": 0.009565500000462634,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "csv_keyvalue_04.csv",
+      "kind": "csv_keyvalue",
+      "seconds": 0.009714599998915219,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "csv_tabular_01.csv",
+      "kind": "csv_tabular",
+      "seconds": 0.0099222999997437,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "csv_tabular_02.csv",
+      "kind": "csv_tabular",
+      "seconds": 0.014155599999867263,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "csv_tabular_03.csv",
+      "kind": "csv_tabular",
+      "seconds": 0.009053100000528502,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "csv_tabular_04.csv",
+      "kind": "csv_tabular",
+      "seconds": 0.010181500001635868,
+      "processed": true,
+      "error": null,
+      "fields": {
+        "invoice_number": "correct",
+        "invoice_date": "correct",
+        "supplier_name": "correct",
+        "customer_name": "correct",
+        "subtotal": "correct",
+        "tax": "correct",
+        "total": "correct",
+        "currency": "correct",
+        "line_items": "correct"
+      },
+      "flagged": false
+    },
+    {
+      "file": "corrupt_truncated.pdf",
+      "kind": "corrupt",
+      "seconds": 0.00428009999995993,
+      "processed": false,
+      "error": "ValueError: Document processing failed: FileDataError: Failed to open file 'C:\\\\Users\\\\User\\\\AppData\\\\Local\\\\Temp\\\\tmpepmt2crs.pdf' as type pdf.",
+      "fields": {},
+      "flagged": null
+    },
+    {
+      "file": "corrupt_garbage.png",
+      "kind": "corrupt",
+      "seconds": 0.0032732999989093514,
+      "processed": false,
+      "error": "ValueError: Document processing failed: UnidentifiedImageError: cannot identify image file 'C:\\\\Users\\\\User\\\\AppData\\\\Local\\\\Temp\\\\tmp6xj5blb2.png'",
+      "fields": {},
+      "flagged": null
+    },
+    {
+      "file": "corrupt_zip.xlsx",
+      "kind": "corrupt",
+      "seconds": 0.003729300000486546,
+      "processed": false,
+      "error": "ValueError: Spreadsheet processing failed: BadZipFile: File is not a zip file",
+      "fields": {},
+      "flagged": null
+    },
+    {
+      "file": "corrupt_binary.csv",
+      "kind": "corrupt",
+      "seconds": 0.003887599999870872,
+      "processed": false,
+      "error": "ValueError: Spreadsheet processing failed: UnicodeDecodeError: 'charmap' codec can't decode byte 0x8f in position 1: character maps to <undefined>",
+      "fields": {},
+      "flagged": null
+    },
+    {
+      "file": "corrupt_empty_text.pdf",
+      "kind": "corrupt",
+      "seconds": 0.0048260000003210735,
+      "processed": false,
+      "error": "ValueError: Document processing failed: FileDataError: Failed to open file 'C:\\\\Users\\\\User\\\\AppData\\\\Local\\\\Temp\\\\tmpdm6qc5ie.pdf' as type pdf.",
+      "fields": {},
+      "flagged": null
+    }
+  ]
+}

@@ -179,6 +179,9 @@ class SpreadsheetProcessor:
                     encoding=encoding,
                 )
 
+            except pd.errors.ParserError:
+                return SpreadsheetProcessor._read_ragged_csv(path, encoding)
+
             except UnicodeDecodeError as exc:
                 last_error = exc
 
@@ -186,6 +189,31 @@ class SpreadsheetProcessor:
             raise last_error
 
         raise ValueError("Unable to read the CSV file.")
+
+    @staticmethod
+    def _read_ragged_csv(path: Path, encoding: str) -> pd.DataFrame:
+        """Read CSV files whose rows have different numbers of fields.
+
+        Every row is kept as data (no header assumed) so nothing is lost.
+        """
+
+        import csv
+
+        with open(path, newline="", encoding=encoding) as handle:
+            rows = list(csv.reader(handle))
+
+        width = max((len(row) for row in rows), default=0)
+
+        if width == 0:
+            raise ValueError("The CSV file contains no data.")
+
+        padded = [row + [""] * (width - len(row)) for row in rows]
+
+        return pd.DataFrame(
+            padded,
+            columns=[f"column_{index + 1}" for index in range(width)],
+            dtype=object,
+        )
 
     @staticmethod
     def _read_excel(path: Path) -> dict[str, pd.DataFrame]:

@@ -20,6 +20,7 @@ type DocumentItem = {
   created_at?: string;
   updated_at?: string;
   latest_attempt?: Attempt | null;
+  search_score?: number;
 };
 
 type ValidationIssue = {
@@ -59,7 +60,8 @@ type SearchResponse = {
   total: number;
   limit: number;
   offset: number;
-  documents: DocumentItem[];
+  documents: Array<DocumentItem & { search_score?: number }>;
+  mode?: string;
 };
 
 const invoiceFields = [
@@ -133,6 +135,7 @@ function App() {
   const [statusFilter, setStatusFilter] = useState("");
   const [supplierFilter, setSupplierFilter] = useState("");
   const [invoiceFilter, setInvoiceFilter] = useState("");
+  const [searchMode, setSearchMode] = useState("keyword");
 
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -156,6 +159,7 @@ function App() {
   const loadDocuments = useCallback(async () => {
     const params = new URLSearchParams();
     params.set("limit", "100");
+    params.set("mode", searchMode);
     if (query.trim()) params.set("q", query.trim());
     if (statusFilter) params.set("status", statusFilter);
     if (supplierFilter.trim()) params.set("supplier", supplierFilter.trim());
@@ -166,7 +170,7 @@ function App() {
     );
     setDocuments(data.documents);
     setTotalDocuments(data.total);
-  }, [query, statusFilter, supplierFilter, invoiceFilter]);
+  }, [query, statusFilter, supplierFilter, invoiceFilter, searchMode]);
 
   const loadDetail = useCallback(async (documentId: number) => {
     const data = await apiRequest<DocumentResult>(
@@ -598,10 +602,19 @@ function App() {
             >
               <input
                 aria-label="Search documents"
-                placeholder="Search filename, text, supplier, invoice…"
+                placeholder={searchMode === "keyword" ? "Search filename, text, supplier, invoice…" : "Describe what you are looking for…"}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
+              <select
+                aria-label="Search mode"
+                value={searchMode}
+                onChange={(event) => setSearchMode(event.target.value)}
+              >
+                <option value="keyword">Keyword search</option>
+                <option value="semantic">Semantic search</option>
+                <option value="hybrid">Hybrid search</option>
+              </select>
               <input
                 aria-label="Filter by supplier"
                 placeholder="Supplier"
@@ -639,6 +652,7 @@ function App() {
                     <th>Size</th>
                     <th>Status</th>
                     <th>Attempt</th>
+                    <th>Relevance</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
@@ -664,6 +678,7 @@ function App() {
                       <td>{formatBytes(item.file_size)}</td>
                       <td><StatusPill status={item.status} /></td>
                       <td>{item.latest_attempt?.attempt_number ?? "—"}</td>
+                      <td>{typeof item.search_score === "number" ? item.search_score.toFixed(3) : "—"}</td>
                       <td>
                         <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
                           <button
@@ -692,7 +707,7 @@ function App() {
                   ))}
                   {documents.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="empty-state">
+                      <td colSpan={8} className="empty-state">
                         No documents found. Upload a document or adjust your search.
                       </td>
                     </tr>

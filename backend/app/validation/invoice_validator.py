@@ -233,6 +233,36 @@ class InvoiceValidator:
         for index, item in enumerate(invoice.line_items):
             prefix = f"line_items[{index}]"
 
+            # An identified line item without quantity or unit price
+            # is incomplete and must be reviewed. Do not infer either
+            # value from an ambiguous OCR fragment.
+            if (
+                item.description
+                and item.description.strip()
+                and (
+                    item.quantity is None
+                    or item.unit_price is None
+                )
+            ):
+                missing_components = []
+
+                if item.quantity is None:
+                    missing_components.append("quantity")
+
+                if item.unit_price is None:
+                    missing_components.append("unit price")
+
+                add_issue(
+                    code="incomplete_line_item",
+                    severity="warning",
+                    field_name=prefix,
+                    message=(
+                        f"Line item '{item.description}' is missing "
+                        f"{' and '.join(missing_components)}. "
+                        "Review the original source text."
+                    ),
+                )
+
             # Quantity.
             if item.quantity is not None:
                 if not item.quantity.is_finite():

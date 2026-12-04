@@ -1,4 +1,4 @@
-
+﻿
 from decimal import Decimal
 
 import pytest
@@ -83,7 +83,7 @@ def test_extract_portuguese_invoice(extractor):
     Data: 15-12-2026
     Fornecedor: Empresa Exemplo
     Cliente: Cliente Exemplo
-    Base tributável: 9,92
+    Base tributÃ¡vel: 9,92
     IVA: 2,28
     Valor Total: 12,20 EUR
     """
@@ -134,6 +134,7 @@ def test_extract_french_invoice(extractor):
     result = extractor.extract(text, "french.pdf")
 
     assert result.invoice.invoice_number == "FR-001"
+    assert result.invoice.invoice_date == "2026-12-01"
     assert result.invoice.supplier_name == "Exemple SARL"
     assert result.invoice.subtotal == Decimal("100.00")
     assert result.invoice.tax == Decimal("20.00")
@@ -200,13 +201,13 @@ def test_extract_dutch_invoice(extractor):
 
 def test_extract_chinese_invoice(extractor):
     text = """
-    发票号码: CN-001
-    开票日期: 2026-12-01
-    供应商: 示例公司
-    客户名称: 示例客户
-    小计: 100.00
-    增值税: 13.00
-    合计: 113.00 CNY
+    å‘ç¥¨å·ç : CN-001
+    å¼€ç¥¨æ—¥æœŸ: 2026-12-01
+    ä¾›åº”å•†: ç¤ºä¾‹å…¬å¸
+    å®¢æˆ·åç§°: ç¤ºä¾‹å®¢æˆ·
+    å°è®¡: 100.00
+    å¢žå€¼ç¨Ž: 13.00
+    åˆè®¡: 113.00 CNY
     """
 
     result = extractor.extract(text, "chinese.pdf")

@@ -52,6 +52,7 @@ class InvoiceExtractor:
         ],
         "supplier_name": [
             r"^\s*(?:supplier|vendor|seller|proveedor|fornecedor|fournisseur|lieferant|fornitore|leverancier)\s*[:：-]\s*(.+?)\s*$",
+            r"^\s*from\s*[:：]\s*(?!\d)(.+?)\s*$",
             r"^\s*(?:vendedor|vendeur)\s*[:：-]\s*(.+?)\s*$",
             r"^\s*(?:المورد|البائع)\s*[:：-]\s*(.+?)\s*$",
             r"^\s*(?:供应商)\s*[:：-]\s*(.+?)\s*$",
@@ -89,14 +90,14 @@ class InvoiceExtractor:
             r"^\s*(?:উপমোট|কর-পূর্ব মোট)\s*[:：-]?\s*([^\n]+)$",
         ],
         "tax": [
-            r"^\s*(?:tax|vat|sales\s+tax|gst|iva|impuesto|impostos?|tva|mwst|ust|imposta|btw|taxe|steuer)\s*[:：-]?\s*([^\n]+)$",
+            r"\b(?:sales\s+tax|tax|vat|gst|iva|impuesto|impostos?|tva|mwst|ust|imposta|btw|taxe|steuer)\s*(?:\([^)]*\))?\s*[:：-]\s*([^\n]+)$",
             r"^\s*(?:ضريبة|ضريبة\s+القيمة\s+المضافة)\s*[:：-]?\s*([^\n]+)$",
             r"^\s*(?:增值税|税额)\s*[:：-]?\s*([^\n]+)$",
             r"^\s*(?:ভ্যাট|কর)\s*[:：-]?\s*([^\n]+)$",
         ],
         "total": [
-            r"^\s*(?:grand\s+total|invoice\s+total|total\s+due|amount\s+due|importe\s+total|total\s+a\s+pagar|valor\s+total|montant\s+total|gesamtbetrag|rechnungsbetrag|totale\s+fattura|totaalbedrag|totaal)\s*[:：-]?\s*([^\n]+)$",
-            r"^\s*total\s*[:：-]?\s*([^\n]+)$",
+            r"\b(?:grand\s+total|invoice\s+total|total\s+due|amount\s+due|importe\s+total|total\s+a\s+pagar|valor\s+total|montant\s+total|gesamtbetrag|rechnungsbetrag|totale\s+fattura|totaalbedrag|totaal)\s*[:：-]\s*([^\n]+)$",
+            r"(?<![\w-])total\s*[:：-]\s*([^\n]+)$",
             r"^\s*(?:المجموع\s+الكلي|الإجمالي|المبلغ\s+الإجمالي)\s*[:：-]?\s*([^\n]+)$",
             r"^\s*(?:合计|总计|价税合计)\s*[:：-]?\s*([^\n]+)$",
             r"^\s*(?:সর্বমোট|মোট মূল্য|মোট)\s*[:：-]?\s*([^\n]+)$",
@@ -129,7 +130,7 @@ class InvoiceExtractor:
 
     DATE_LABELS = {
         "invoice_date": (
-            r"invoice\s+date|date\s+of\s+issue|fecha|data|date\s+de\s+facture|"
+            r"invoice\s+date|date\s+of\s+issue|\bdate\b|fecha|data|date\s+de\s+facture|"
             r"rechnungsdatum|fattura\s+data|factuurdatum|"
             r"تاريخ\s+الفاتورة|开票日期|چالان\s+کی\s+تاریخ|چালানের\s+তারিখ"
         ),
@@ -146,6 +147,15 @@ class InvoiceExtractor:
     }
 
     NUMBER_TOKEN = r"[+-]?\d[\d.,\u00a0\u202f ]*"
+
+    NUMBERED_LINE_ITEM_PATTERN = re.compile(
+        rf"^\s*(?P<item_number>\d{{1,4}})\s+"
+        rf"(?P<description>.+?)\s+"
+        rf"(?P<quantity>\d+(?:[.,]\d+)?)\s+"
+        rf"(?P<unit_price>{NUMBER_TOKEN})\s+"
+        rf"(?P<tax_rate>\d{{1,2}}(?:[.,]\d+)?\s*%)\s+"
+        rf"(?P<amount>{NUMBER_TOKEN})\s*$"
+    )
 
     LINE_ITEM_PATTERN = re.compile(
         rf"^\s*(?P<description>.+?)\s+"
@@ -231,7 +241,7 @@ class InvoiceExtractor:
     SUPPLIER_SUFFIX_PATTERN = re.compile(
         r"\b(?:lda\.?|ltd\.?|limited|s\.?a\.?r\.?l\.?|"
         r"gmbh|s\.?l\.?|s\.?r\.?l\.?|b\.?v\.?|"
-        r"inc\.?|corp\.?|company|co\.?)\s*$",
+        r"inc\.?|incorporated|corp\.?|corporation|company|co\.?)\s*$",
         re.IGNORECASE,
     )
 
@@ -302,22 +312,64 @@ class InvoiceExtractor:
             )
             return result
 
+        # Normalize ASCII whitespace only. Unicode whitespace characters
+        # may represent bytes in incorrectly decoded UTF-8 text; changing
+        # them here would prevent _recover_mojibake() from restoring labels.
         lines = [
-            re.sub(r"\s+", " ", line).strip()
-            for line in text.splitlines()
-            if line.strip()
+            re.sub(r"[ \t\f\v]+", " ", line).strip(" \t\f\v\r")
+            for line in text.split("\n")
+            if line.strip(" \t\f\v\r")
         ]
 
         values: dict[str, object] = {}
 
         # Extract explicitly labeled fields.
         for field_name, patterns in self.FIELD_PATTERNS.items():
+            # A combined Bill To / Ship To header is not itself a customer
+            # name. Handle its following column row separately.
+            if field_name == "customer_name":
+                customer = self._extract_column_customer_name(lines)
+
+                if customer is not None:
+                    value, source_line = customer
+                    values[field_name] = value
+                    self._add_evidence(result, field_name, source_line)
+                    continue
+
+                if any(
+                    re.search(r"\bbill\s+to\b.*\bship\s+to\b", line, re.I)
+                    for line in lines
+                ):
+                    continue
+
+            if field_name == "payment_terms":
+                payment_terms = self._extract_payment_terms(lines)
+
+                if payment_terms is not None:
+                    value, source_line = payment_terms
+                    values[field_name] = value
+                    self._add_evidence(result, field_name, source_line)
+                    continue
+
             extracted = self._find_labeled_value(lines, patterns)
 
             if extracted is None:
                 continue
 
             raw_value, source_line = extracted
+
+            # Reject a tax-label fragment captured as payment terms
+            # when OCR has merged multiple invoice fields onto one line.
+            if (
+                field_name == "payment_terms"
+                and re.match(
+                    r"^\s*(?:sales\s+tax|tax|vat|gst|iva|impuesto|"
+                    r"impostos?|tva|mwst|ust|imposta|btw|taxe|steuer)\b",
+                    raw_value,
+                    re.IGNORECASE,
+                )
+            ):
+                continue
 
             if field_name in {
                 "subtotal", "tax", "total", "discount",
@@ -334,7 +386,6 @@ class InvoiceExtractor:
                     continue
 
                 values[field_name] = amount
-
             else:
                 values[field_name] = raw_value.strip()
 
@@ -410,9 +461,6 @@ class InvoiceExtractor:
                         breakdown.source_text or "",
                     )
 
-                # A taxable base is not always identical to the invoice
-                # subtotal. Only use it as subtotal for a single-rate
-                # breakdown when no separate subtotal was extracted.
                 if (
                     "subtotal" not in values
                     and breakdown.taxable_base is not None
@@ -467,7 +515,6 @@ class InvoiceExtractor:
 
         result.invoice = InvoiceData(**values)
 
-        # Use the same required-field definition as the empty-document path.
         for field_name in self.REQUIRED_FIELDS:
             field_value = getattr(result.invoice, field_name)
 
@@ -478,22 +525,114 @@ class InvoiceExtractor:
         return result
 
     @staticmethod
+    def _extract_payment_terms(
+        lines: list[str],
+    ) -> tuple[str, str] | None:
+        """Find explicit payment terms, including terms in merged OCR lines."""
+        patterns = (
+            r"\bnet\s+\d+\s+days?\b",
+            r"\bdue\s+on\s+receipt\b",
+            r"\bcash\s+on\s+delivery\b",
+            r"\bwithin\s+\d+\s+days?\b",
+            r"\bupon\s+receipt\b",
+            r"\bprepaid\b",
+            r"\bimmediate(?:ly)?\b",
+        )
+
+        for line in lines:
+            for pattern in patterns:
+                match = re.search(pattern, line, re.IGNORECASE)
+                if match:
+                    return match.group(0).strip(), line
+
+        return None
+
+    @staticmethod
+    def _recover_mojibake(value: str) -> str | None:
+        """Recover UTF-8 text incorrectly decoded as Latin-1/Windows-1252."""
+        raw = bytearray()
+
+        try:
+            for character in value:
+                codepoint = ord(character)
+                if codepoint <= 0xFF:
+                    raw.append(codepoint)
+                else:
+                    raw.extend(character.encode("cp1252"))
+
+            recovered = raw.decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            return None
+
+        return recovered if recovered != value else None
+
+    @staticmethod
     def _find_labeled_value(
         lines: list[str],
         patterns: list[str],
     ) -> tuple[str, str] | None:
         for line in lines:
-            for pattern in patterns:
-                match = re.search(
-                    pattern,
-                    line,
-                    flags=re.IGNORECASE,
-                )
+            recovered = InvoiceExtractor._recover_mojibake(line)
+            candidates = [line]
 
-                if match:
-                    value = match.group(1).strip()
-                    if value:
-                        return value, line
+            if recovered is not None:
+                candidates.append(recovered)
+
+            for candidate in candidates:
+                for pattern in patterns:
+                    match = re.search(
+                        pattern,
+                        candidate,
+                        flags=re.IGNORECASE,
+                    )
+
+                    if match:
+                        value = match.group(1).strip()
+                        if value:
+                            return value, line
+
+        return None
+
+    @classmethod
+    def _extract_column_customer_name(
+        cls,
+        lines: list[str],
+    ) -> tuple[str, str] | None:
+        """Extract a customer name when Bill To and Ship To share a row.
+
+        Only returns a value when the OCR text clearly repeats the same
+        customer name in both columns. It does not guess which of two
+        different names is the billing customer.
+        """
+        for index, line in enumerate(lines):
+            if not (
+                re.search(r"\bbill\s+to\b", line, re.IGNORECASE)
+                and re.search(r"\bship\s+to\b", line, re.IGNORECASE)
+            ):
+                continue
+
+            if index + 1 >= len(lines):
+                continue
+
+            candidate = lines[index + 1].strip()
+
+            # OCR may flatten two identical column values into one line:
+            # "Global Enterprises Ltd. Global Enterprises Ltd."
+            words = candidate.split()
+
+            if len(words) < 2 or len(words) % 2:
+                continue
+
+            midpoint = len(words) // 2
+            first_half = " ".join(words[:midpoint]).strip()
+            second_half = " ".join(words[midpoint:]).strip()
+
+            if (
+                first_half
+                and first_half.casefold() == second_half.casefold()
+                and not re.search(r"\d", first_half)
+            ):
+                return first_half, candidate
 
         return None
 
@@ -532,11 +671,49 @@ class InvoiceExtractor:
             if len(candidate) < 4:
                 continue
 
+            # Lines such as 'Customer: X' or 'Bill To: X' belong to other fields.
+            if re.match(r"^[A-Za-z][A-Za-z .#/]{0,30}\s*[:：]\s*\S", candidate):
+                continue
+
             if cls.SUPPLIER_SUFFIX_PATTERN.search(candidate):
                 if re.search(r"\d{4,}", candidate):
                     continue
                 if excluded.search(candidate):
                     continue
+
+                # OCR can flatten two identical Bill To / Ship To
+                # column names into one line. Do not mistake that
+                # duplicated value for a supplier name.
+                words = candidate.split()
+                if len(words) >= 2 and len(words) % 2 == 0:
+                    midpoint = len(words) // 2
+                    first_half = " ".join(words[:midpoint])
+                    second_half = " ".join(words[midpoint:])
+
+                    if first_half.casefold() == second_half.casefold():
+                        continue
+
+                return candidate, line
+
+        # Fallback: a short plain company name printed as the first header line.
+        not_a_name = re.compile(
+            r"\b(?:receipt|bill|statement|page|quotation|quote|order|"
+            r"delivery|credit|debit|copy|duplicate)\b",
+            re.IGNORECASE,
+        )
+
+        for line in lines[:2]:
+            candidate = line.strip(" \t,;:-")
+            words = candidate.split()
+
+            if (
+                3 < len(candidate) <= 60
+                and 1 <= len(words) <= 5
+                and not re.search(r"\d", candidate)
+                and ":" not in candidate
+                and not excluded.search(candidate)
+                and not not_a_name.search(candidate)
+            ):
                 return candidate, line
 
         return None
@@ -592,7 +769,6 @@ class InvoiceExtractor:
             .replace(" ", "")
         )
 
-        # Keep only a numeric token at the beginning of the remaining value.
         match = re.match(r"^[+-]?\d[\d.,]*", cleaned)
         if not match:
             return None
@@ -640,8 +816,6 @@ class InvoiceExtractor:
                     return None
 
             elif len(parts[-1]) == 3 and len(parts[0]) <= 3:
-                # A single separator with three trailing digits can be
-                # a thousands separator. Do not assume it is decimal.
                 cleaned = "".join(parts)
 
         cleaned = sign + cleaned
@@ -671,6 +845,14 @@ class InvoiceExtractor:
             re.IGNORECASE,
         )
 
+        french_context = bool(
+            re.search(
+                r"\b(?:facture|fournisseur|sous[- ]?total|tva|montant)\b",
+                " ".join(lines),
+                re.IGNORECASE,
+            )
+        )
+
         formats = (
             "%Y-%m-%d",
             "%Y/%m/%d",
@@ -680,6 +862,12 @@ class InvoiceExtractor:
             "%d %B %Y",
             "%B %d, %Y",
             "%b %d, %Y",
+        )
+
+        date_formats = (
+            formats + ("%d-%m-%Y", "%d/%m/%Y")
+            if french_context
+            else formats
         )
 
         for line in lines:
@@ -699,7 +887,7 @@ class InvoiceExtractor:
             else:
                 continue
 
-            for date_format in formats:
+            for date_format in date_formats:
                 try:
                     parsed = datetime.strptime(
                         raw_date,
@@ -719,7 +907,7 @@ class InvoiceExtractor:
                     flags=re.IGNORECASE,
                 )
 
-            for date_format in formats:
+            for date_format in date_formats:
                 try:
                     parsed = datetime.strptime(
                         normalized_date,
@@ -765,7 +953,11 @@ class InvoiceExtractor:
         cls,
         text: str,
     ) -> tuple[str | None, str, bool] | None:
-        for line in text.splitlines():
+        lines = text.splitlines()
+
+        # Explicit currency codes take precedence over symbols anywhere
+        # in the document.
+        for line in lines:
             for code, currency in cls.CURRENCY_CODES.items():
                 match = re.search(
                     rf"\b{re.escape(code)}\b",
@@ -775,7 +967,9 @@ class InvoiceExtractor:
                 if match:
                     return currency, line.strip(), False
 
-            if re.search(r"\bBDT\b|\bTk\.?\b|৳", line, re.IGNORECASE):
+        # Explicit currency names and unambiguous symbols.
+        for line in lines:
+            if re.search(r"\bBDT\b|\bTk\.?\b|\u09f3", line, re.IGNORECASE):
                 return "BDT", line.strip(), False
 
             if re.search(r"\b(?:euros?|eur)\b", line, re.IGNORECASE):
@@ -787,15 +981,18 @@ class InvoiceExtractor:
             if re.search(r"\b(?:rupees?|inr)\b", line, re.IGNORECASE):
                 return "INR", line.strip(), False
 
-            if "€" in line:
+            if "\u20ac" in line or "\u00e2\u201a\u00ac" in line:
                 return "EUR", line.strip(), False
 
-            if "£" in line:
+            if "\u00a3" in line or "\u00c2\u00a3" in line:
                 return "GBP", line.strip(), False
 
-            if "₹" in line:
+            if "\u20b9" in line or "\u00e2\u201a\u00b9" in line:
                 return "INR", line.strip(), False
 
+        # Ambiguous symbols are considered only if no explicit identifier
+        # was found anywhere in the document.
+        for line in lines:
             if "$" in line or "¥" in line:
                 return None, line.strip(), True
 
@@ -828,8 +1025,6 @@ class InvoiceExtractor:
             if rate is None or base is None or tax is None:
                 continue
 
-            # Avoid treating arbitrary percentage-led product rows as
-            # tax summaries unless their numeric structure is consistent.
             if base < 0 or tax < 0:
                 continue
 
@@ -862,9 +1057,61 @@ class InvoiceExtractor:
         items: list[InvoiceLineItem] = []
         consumed_indexes: set[int] = set()
 
-        # First pass: quantity x unit price = line amount.
-        # Example: "4 X 1,25 5.00".
+        # First pass: numbered rows with quantity, unit price,
+        # VAT percentage and line amount.
         for index, line in enumerate(lines):
+            match = cls.NUMBERED_LINE_ITEM_PATTERN.match(line)
+
+            if not match:
+                continue
+
+            description = match.group("description").strip()
+
+            if (
+                not description
+                or excluded_descriptions.search(
+                    cls._normalize_label(description)
+                )
+            ):
+                continue
+
+            quantity = cls._parse_amount(match.group("quantity"))
+            unit_price = cls._parse_amount(match.group("unit_price"))
+            tax_rate = cls._parse_amount(
+                match.group("tax_rate").replace("%", "").strip()
+            )
+            amount = cls._parse_amount(match.group("amount"))
+
+            if (
+                quantity is None
+                or unit_price is None
+                or tax_rate is None
+                or amount is None
+                or quantity <= 0
+                or unit_price < 0
+                or tax_rate < 0
+                or amount < 0
+            ):
+                continue
+
+            items.append(
+                InvoiceLineItem(
+                    description=description,
+                    quantity=quantity,
+                    unit_price=unit_price,
+                    tax_rate=tax_rate,
+                    amount=amount,
+                    line_total=amount,
+                    source_text=line,
+                )
+            )
+            consumed_indexes.add(index)
+
+        # Second pass: quantity x unit price = line amount.
+        for index, line in enumerate(lines):
+            if index in consumed_indexes:
+                continue
+
             match = cls.MULTIPLIED_LINE_ITEM_PATTERN.match(line)
             if not match:
                 continue
@@ -929,10 +1176,7 @@ class InvoiceExtractor:
             if description_index >= 0 and description is not None:
                 consumed_indexes.add(description_index)
 
-        # Second pass: split description and quantity/price/VAT rows.
-        # Example:
-        # BRUSHING MEDIO
-        # 1 10,20 23%
+        # Third pass: split description and quantity/price/VAT rows.
         for index, line in enumerate(lines):
             if index in consumed_indexes:
                 continue
@@ -988,7 +1232,7 @@ class InvoiceExtractor:
             consumed_indexes.add(index)
             consumed_indexes.add(description_index)
 
-        # Third pass: conventional single-line item rows.
+        # Fourth pass: conventional single-line item rows.
         for index, line in enumerate(lines):
             if index in consumed_indexes:
                 continue

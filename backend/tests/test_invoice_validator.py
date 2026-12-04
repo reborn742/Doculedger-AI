@@ -481,3 +481,57 @@ def test_tax_breakdown_mismatch_requires_review():
     )
     assert result.is_valid is True
     assert result.requires_review is True
+
+
+def test_incomplete_line_item_requires_review_but_amount_can_be_reconciled():
+    invoice = InvoiceData(
+        subtotal=Decimal("166.00"),
+        tax=Decimal("33.20"),
+        total=Decimal("199.20"),
+        line_items=[
+            InvoiceLineItem(
+                description="Wireless Mouse",
+                quantity=Decimal("2"),
+                unit_price=Decimal("25.00"),
+                amount=Decimal("50.00"),
+            ),
+            InvoiceLineItem(
+                description="USB-C Cable",
+                quantity=None,
+                unit_price=None,
+                tax_rate=Decimal("20"),
+                amount=Decimal("36.00"),
+            ),
+            InvoiceLineItem(
+                description="Laptop Sleeve",
+                quantity=Decimal("1"),
+                unit_price=Decimal("35.00"),
+                amount=Decimal("35.00"),
+            ),
+            InvoiceLineItem(
+                description="Monitor Stand",
+                quantity=Decimal("1"),
+                unit_price=Decimal("45.00"),
+                amount=Decimal("45.00"),
+            ),
+        ],
+    )
+
+    result = InvoiceValidator().validate(make_extraction(invoice))
+
+    incomplete = [
+        issue
+        for issue in result.issues
+        if issue.code == "incomplete_line_item"
+    ]
+
+    assert len(incomplete) == 1
+    assert incomplete[0].severity == "warning"
+    assert incomplete[0].field_name == "line_items[1]"
+    assert result.is_valid is True
+    assert result.requires_review is True
+    assert "line_items_sum_equals_subtotal" in result.checks_passed
+    assert not any(
+        issue.code == "line_items_subtotal_mismatch"
+        for issue in result.issues
+    )

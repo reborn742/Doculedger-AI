@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.database.models import DocumentRecord
 from app.database.repository import DocumentRepository
 from app.extraction.invoice_extractor import InvoiceExtractor
+from app.extraction.hybrid_extractor import HybridInvoiceExtractor
 from app.processors.document_processor import DocumentProcessor
 from app.processors.spreadsheet_processor import SpreadsheetProcessor
 from app.validation.invoice_validator import InvoiceValidator
@@ -141,7 +142,7 @@ class DocumentService:
         )
 
         self.invoice_extractor = (
-            invoice_extractor or InvoiceExtractor()
+            invoice_extractor or HybridInvoiceExtractor()
         )
 
         self.invoice_validator = (
@@ -481,6 +482,62 @@ class DocumentService:
             default=str,
         )
 
+    @staticmethod
+    def _normalize_label(value: Any) -> str:
+        return " ".join(str(value).strip().lower().split())
+
+    @classmethod
+    def _is_key_value_header(
+        cls,
+        columns: list[str],
+        aliases: dict[str, str],
+    ) -> bool:
+        """True when the 'header' row is really the first label/value pair."""
+
+        if len(columns) < 2:
+            return False
+
+        first = cls._normalize_label(columns[0])
+        second = str(columns[1]).strip()
+
+        return (
+            first in aliases
+            and cls._normalize_label(second) not in aliases
+            and any(char.isdigit() for char in second)
+        )
+
+    @classmethod
+    def _grid_to_lines(
+        cls,
+        sheet: Any,
+        columns: list[str],
+        aliases: dict[str, str],
+        include_header_pair: bool,
+    ) -> list[str]:
+        """Turn label/value grids into invoice-like text lines."""
+
+        lines: list[str] = []
+
+        if include_header_pair:
+            key = aliases.get(cls._normalize_label(columns[0]), str(columns[0]))
+            lines.append(f"{key}: {columns[1]}")
+
+        for row in getattr(sheet, "rows", []):
+            values = cls._get_row_values(row, columns)
+            cells = [
+                str(values.get(column, "")).strip()
+                for column in columns
+            ]
+            cells = [cell for cell in cells if cell]
+
+            if len(cells) == 2:
+                key = aliases.get(cls._normalize_label(cells[0]), cells[0])
+                lines.append(f"{key}: {cells[1]}")
+            elif len(cells) >= 3:
+                lines.append(" ".join(cells))
+
+        return lines
+
     @classmethod
     def _spreadsheet_to_extraction_text(
         cls,
@@ -531,6 +588,24 @@ class DocumentService:
                 getattr(sheet, "columns", [])
             )
 
+            generic_grid = bool(columns) and all(
+                str(column).startswith("column_")
+                and str(column)[7:].isdigit()
+                for column in columns
+            )
+            key_value = cls._is_key_value_header(columns, label_aliases)
+
+            if generic_grid or key_value:
+                output.extend(
+                    cls._grid_to_lines(
+                        sheet,
+                        columns,
+                        label_aliases,
+                        include_header_pair=key_value,
+                    )
+                )
+                continue
+
             for row in getattr(sheet, "rows", []):
                 values = cls._get_row_values(
                     row,
@@ -555,6 +630,47 @@ class DocumentService:
                     output.append(
                         f"{label}: {value}"
                     )
+
+                # _tabular_line_item: one text line per item row so the
+                # extractor can build line items from spreadsheet exports.
+                row_text = {
+                    cls._normalize_label(column): str(values.get(column, "")).strip()
+                    for column in columns
+                }
+                description = next(
+                    (
+                        row_text[key]
+                        for key in ("description", "item", "item description", "product", "product description")
+                        if row_text.get(key)
+                    ),
+                    "",
+                )
+                amount = next(
+                    (
+                        row_text[key]
+                        for key in ("amount", "line total", "line amount", "total price")
+                        if row_text.get(key)
+                    ),
+                    "",
+                )
+
+                if description and amount:
+                    if not any(
+                        line == "Description Qty Unit Price Amount" for line in output
+                    ):
+                        output.append("Description Qty Unit Price Amount")
+
+                    parts = [description]
+                    for key in ("quantity", "qty"):
+                        if row_text.get(key):
+                            parts.append(row_text[key])
+                            break
+                    for key in ("unit price", "price", "rate"):
+                        if row_text.get(key):
+                            parts.append(row_text[key])
+                            break
+                    parts.append(amount)
+                    output.append(" ".join(parts))
 
         return "\n".join(output)
 

@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -13,6 +12,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -84,6 +84,10 @@ class ProcessingAttempt(Base):
         back_populates="processing_attempt",
         cascade="all, delete-orphan",
         uselist=False,
+    )
+    embeddings: Mapped[list["DocumentEmbedding"]] = relationship(
+        back_populates="processing_attempt",
+        cascade="all, delete-orphan",
     )
 
 
@@ -160,4 +164,35 @@ class ValidationIssueRecord(Base):
 
     invoice_record: Mapped["InvoiceRecord"] = relationship(
         back_populates="validation_issues"
+    )
+
+
+class DocumentEmbedding(Base):
+    """Local vector representation of one extracted-text chunk."""
+
+    __tablename__ = "document_embeddings"
+    __table_args__ = (
+        UniqueConstraint(
+            "attempt_id",
+            "chunk_index",
+            name="uq_document_embedding_attempt_chunk",
+        ),
+        Index("ix_document_embeddings_attempt_id", "attempt_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    attempt_id: Mapped[int] = mapped_column(
+        ForeignKey("processing_attempts.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    chunk_text: Mapped[str] = mapped_column(Text, nullable=False)
+    embedding: Mapped[list] = mapped_column(JSON, nullable=False)
+    model_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+    processing_attempt: Mapped["ProcessingAttempt"] = relationship(
+        back_populates="embeddings"
     )

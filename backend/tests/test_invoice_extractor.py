@@ -126,6 +126,21 @@ def test_ambiguous_dollar_currency_is_not_assigned(extractor):
     assert "currency" in result.uncertain_fields
 
 
+def test_explicit_currency_code_takes_precedence_over_header_symbol(extractor):
+    text = """
+    $ www.acmecorp.com
+    Invoice Number: INV-2025-0427
+    Currency: USD
+    Subtotal: $166.00
+    Total: $199.20
+    """
+
+    result = extractor.extract(text, "currency-priority.pdf")
+
+    assert result.invoice.currency == "USD"
+    assert "currency" not in result.uncertain_fields
+
+
 def test_extract_euro_currency(extractor):
     text = """
     Invoice Number: INV-005
@@ -252,3 +267,49 @@ def test_extraction_result_is_json_serializable(extractor):
     assert data["source_filename"] == "serializable.pdf"
     assert data["invoice"]["invoice_number"] == "INV-013"
     assert data["invoice"]["total"] == "500.00"
+
+def test_duplicate_header_company_name_is_not_supplier(extractor):
+    duplicated_name = "Global Enterprises Ltd. Global Enterprises Ltd."
+
+    result = extractor._extract_header_supplier([duplicated_name])
+
+    assert result is None
+
+
+def test_single_header_company_name_can_be_supplier(extractor):
+    text = """
+    Global Enterprises Ltd.
+    Invoice Number: INV-2025-0428
+    Total: 199.20
+    """
+
+    result = extractor.extract(text, "single-company.pdf")
+
+    assert result.invoice.supplier_name == "Global Enterprises Ltd."
+
+def test_payment_terms_are_extracted_from_merged_ocr_line(extractor):
+    text = """
+    Invoice Number: INV-2025-0427
+    Payment Terms: Sales Tax (20%): $33.20
+    Net 30 days. Please include the invoice number with your payment.
+    """
+
+    result = extractor.extract(text, "merged-payment-terms.pdf")
+
+    assert result.invoice.payment_terms == "Net 30 days"
+
+    evidence = next(
+        item for item in result.evidence
+        if item.field_name == "payment_terms"
+    )
+    assert evidence.source_text.startswith("Net 30 days")
+
+
+def test_payment_terms_do_not_capture_sales_tax_label(extractor):
+    text = """
+    Payment Terms: Sales Tax (20%): $33.20
+    """
+
+    result = extractor.extract(text, "tax-not-payment-terms.pdf")
+
+    assert result.invoice.payment_terms is None
