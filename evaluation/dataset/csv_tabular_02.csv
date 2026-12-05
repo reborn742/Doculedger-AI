@@ -1,0 +1,4 @@
+Invoice Number,Invoice Date,Supplier,Customer,Currency,Description,Quantity,Unit Price,Amount,Subtotal,Tax,Total
+INV-2026-1072,2026-07-08,Orion Logistics,XYZ Corporation,USD,USB Cable,7,477.0,3339.0,8833.0,1324.95,10157.95
+INV-2026-1072,2026-07-08,Orion Logistics,XYZ Corporation,USD,Paper A4,14,134.0,1876.0,8833.0,1324.95,10157.95
+INV-2026-1072,2026-07-08,Orion Logistics,XYZ Corporation,USD,Printer Ink,18,201.0,3618.0,8833.0,1324.95,10157.95

@@ -1,6 +1,9 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from fastapi import (
@@ -34,11 +37,28 @@ from app.services.document_service import (
     DocumentService,
     SUPPORTED_EXTENSIONS,
 )
+from app.core.limits import (
+    MAX_FILES_PER_REQUEST,
+    MAX_SEARCH_QUERY_CHARS,
+    read_upload_limited,
+    sanitize_filename,
+)
 from app.core.security import install_security, validate_file_signature
 from app.services.file_storage import LocalFileStorage
 from app.services.job_queue import start_job_worker, stop_job_worker
 from app.services.semantic_search import SemanticSearchService
 from app.validation.invoice_validator import InvoiceValidator
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    initialize_database(engine)
+    start_job_worker(lambda: SessionLocal(), process_document_background)
+
+    try:
+        yield
+    finally:
+        stop_job_worker()
 
 
 app = FastAPI(
@@ -49,6 +69,7 @@ app = FastAPI(
         "and reprocessing API."
     ),
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 service = DocumentService()
@@ -68,17 +89,6 @@ def get_db():
         yield session
     finally:
         session.close()
-
-
-@app.on_event("startup")
-def startup() -> None:
-    initialize_database(engine)
-    start_job_worker(lambda: SessionLocal(), process_document_background)
-
-
-@app.on_event("shutdown")
-def shutdown() -> None:
-    stop_job_worker()
 
 
 class InvoiceCorrectionRequest(BaseModel):
@@ -253,13 +263,19 @@ async def upload_documents(
             detail="At least one file is required.",
         )
 
+    if len(files) > MAX_FILES_PER_REQUEST:
+        raise HTTPException(
+            status_code=400,
+            detail=f"At most {MAX_FILES_PER_REQUEST} files per request.",
+        )
+
     results = []
 
     for uploaded_file in files:
-        filename = uploaded_file.filename or ""
+        filename = sanitize_filename(uploaded_file.filename)
 
         try:
-            file_bytes = await uploaded_file.read()
+            file_bytes = await read_upload_limited(uploaded_file, filename)
 
             if not file_bytes:
                 raise ValueError("The uploaded file is empty.")
@@ -603,6 +619,12 @@ def search_documents(
             detail="Offset cannot be negative.",
         )
 
+    if q is not None and len(q) > MAX_SEARCH_QUERY_CHARS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Query is limited to {MAX_SEARCH_QUERY_CHARS} characters.",
+        )
+
     normalized_mode = mode.strip().lower()
     if normalized_mode not in {"keyword", "semantic", "hybrid"}:
         raise HTTPException(
@@ -806,6 +828,17 @@ def correct_invoice(
             status_code=422,
             detail=f"Invalid correction data: {exc}",
         ) from exc
+
+    # Monetary totals are stored with two decimals (200.5 -> 200.50).
+    for amount_field in ("subtotal", "tax", "total"):
+        amount = getattr(corrected_invoice, amount_field)
+
+        if isinstance(amount, Decimal) and amount.is_finite():
+            setattr(
+                corrected_invoice,
+                amount_field,
+                amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+            )
 
     evidence = list(extraction.evidence)
 

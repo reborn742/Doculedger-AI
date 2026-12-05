@@ -10,6 +10,8 @@ from typing import Any
 
 import pandas as pd
 
+from app.core.limits import MAX_SHEETS, check_xlsx_zip_safety
+
 
 SUPPORTED_SPREADSHEET_EXTENSIONS = {
     ".xlsx",
@@ -120,7 +122,15 @@ class SpreadsheetProcessor:
             if extension == ".csv":
                 tables = {"CSV": self._read_csv(path)}
             else:
+                if extension == ".xlsx":
+                    check_xlsx_zip_safety(path)
+
                 tables = self._read_excel(path)
+
+                if len(tables) > MAX_SHEETS:
+                    raise ValueError(
+                        f"Workbook has {len(tables)} sheets; the limit is {MAX_SHEETS}."
+                    )
 
             if not tables:
                 result.errors.append(

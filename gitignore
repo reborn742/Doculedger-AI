@@ -1,0 +1,37 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets and local config (keep .env.example)
+.env
+.env.*
+!.env.example
+*.local
+
+# Runtime data: database, uploaded documents
+*.db
+*.sqlite
+*.sqlite3
+storage/
+uploads/
+backend/backend/
+
+# Generated evaluation data (reports are kept)
+evaluation/dataset/
+
+# Node / frontend
+node_modules/
+dist/
+.vite/
+
+# OS / editor / archives
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.zip

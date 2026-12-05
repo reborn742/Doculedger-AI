@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -12,6 +13,10 @@ import numpy as np
 import pymupdf
 import pytesseract
 from PIL import Image
+
+from app.core.limits import MAX_IMAGE_PIXELS, MAX_PDF_PAGES, MAX_TIFF_FRAMES
+
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 from pytesseract import TesseractNotFoundError
 
 
@@ -37,7 +42,52 @@ SUPPORTED_OCR_LANGUAGES = (
     "chi_sim",
 )
 
-DEFAULT_OCR_LANGUAGE = "+".join(SUPPORTED_OCR_LANGUAGES)
+# English only by default: every extra language lets Tesseract misread logos and
+# icons as foreign characters and makes OCR slower. For other languages set
+# DOCULEDGER_OCR_LANGUAGES, for example "eng+ben" (combine with +).
+DEFAULT_OCR_LANGUAGE = "eng"
+
+# Scripts that need their own OCR language pack (used to spot stray characters).
+_SCRIPT_RANGES = {
+    "ben": ("\u0980", "\u09ff"),
+    "ara": ("\u0600", "\u06ff"),
+    "chi_sim": ("\u4e00", "\u9fff"),
+}
+
+
+def strip_stray_scripts(text: str, languages: list[str]) -> str:
+    """Remove stray characters from scripts that were not requested.
+
+    Logos, icons and bad hidden OCR layers often produce a few Bengali, Arabic
+    or Chinese characters inside English text. They are removed only when they
+    are a small minority (under 5%) of the letters, so genuinely foreign pages
+    are left unchanged.
+    """
+
+    letters = [char for char in text if char.isalpha()]
+
+    if not letters:
+        return text
+
+    unwanted = [
+        (low, high)
+        for language, (low, high) in _SCRIPT_RANGES.items()
+        if language not in languages
+    ]
+
+    def is_stray(char: str) -> bool:
+        return any(low <= char <= high for low, high in unwanted)
+
+    stray_count = sum(1 for char in letters if is_stray(char))
+
+    if stray_count == 0 or stray_count / len(letters) >= 0.05:
+        return text
+
+    cleaned = "".join(char for char in text if not is_stray(char))
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+
+    return "\n".join(line.rstrip() for line in cleaned.split("\n"))
+
 
 ExtractionMethod = Literal["digital_text", "ocr"]
 
@@ -273,11 +323,13 @@ class DocumentProcessor:
 
         processed_image = self._preprocess_ocr_image(image)
 
-        return pytesseract.image_to_string(
+        recognized = pytesseract.image_to_string(
             processed_image,
             lang=self.ocr_language,
             config="--psm 6",
         ).strip()
+
+        return strip_stray_scripts(recognized, self.ocr_language.split("+"))
 
     def _process_pdf(
         self,
@@ -298,16 +350,32 @@ class DocumentProcessor:
                 result.errors.append("PDF contains no pages.")
                 return
 
+            if len(pdf) > MAX_PDF_PAGES:
+                result.errors.append(
+                    f"PDF has {len(pdf)} pages; the limit is {MAX_PDF_PAGES}."
+                )
+                return
+
             for page_index, page in enumerate(pdf):
                 page_number = page_index + 1
 
                 try:
                     extracted_text = page.get_text("text").strip()
 
+                    force_ocr = os.environ.get(
+                        "DOCULEDGER_FORCE_OCR", "false"
+                    ).lower() in {"1", "true", "yes"}
+
                     if (
                         len(extracted_text)
                         >= self.min_digital_text_chars
+                        and not force_ocr
                     ):
+                        extracted_text = strip_stray_scripts(
+                            extracted_text,
+                            self.ocr_language.split("+"),
+                        )
+
                         result.pages.append(
                             PageResult(
                                 page_number=page_number,
@@ -373,6 +441,12 @@ class DocumentProcessor:
         with Image.open(path) as source_image:
 
             frame_count = getattr(source_image, "n_frames", 1)
+
+            if frame_count > MAX_TIFF_FRAMES:
+                result.errors.append(
+                    f"Image has {frame_count} frames; the limit is {MAX_TIFF_FRAMES}."
+                )
+                return
 
             for frame_index in range(frame_count):
                 page_number = frame_index + 1

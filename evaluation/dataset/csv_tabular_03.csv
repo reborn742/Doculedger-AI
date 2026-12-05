@@ -1,0 +1,2 @@
+Invoice Number,Invoice Date,Supplier,Customer,Currency,Description,Quantity,Unit Price,Amount,Subtotal,Tax,Total
+INV-2026-1073,2026-08-24,Orion Logistics,Contoso Ltd,USD,Desk Lamp,7,374.0,2618.0,2618.0,261.8,2879.8

@@ -1,6 +1,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import "./App.css";
+import VerificationResult from "./VerificationResult";
 
 type Attempt = {
   id: number;
@@ -75,6 +76,18 @@ const invoiceFields = [
   { key: "currency", label: "Currency", type: "text" },
 ] as const;
 
+// _formatAmount: show money with at least 2 decimals (199.20, not 199.2).
+function formatAmount(value: unknown) {
+  const text = String(value);
+  const number = Number(text);
+
+  if (!Number.isFinite(number)) return text;
+
+  const decimals = (text.split(".")[1] ?? "").length;
+
+  return number.toFixed(Math.max(2, decimals));
+}
+
 function formatDocumentId(id: number) {
   return `DOC-${String(id).padStart(5, "0")}`;
 }
@@ -144,6 +157,7 @@ function App() {
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [saveResult, setSaveResult] = useState<{ ok: boolean; text: string } | null>(null);
 
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [lineItemsDraft, setLineItemsDraft] = useState("[]");
@@ -184,7 +198,11 @@ function App() {
     for (const field of invoiceFields) {
       const value = invoice[field.key];
       nextDraft[field.key] =
-        value === null || value === undefined ? "" : String(value);
+        value === null || value === undefined || value === ""
+          ? ""
+          : field.type === "number"
+            ? formatAmount(value)
+            : String(value);
     }
 
     setDraft(nextDraft);
@@ -378,6 +396,8 @@ function App() {
     setError("");
     setNotice("");
 
+    setSaveResult(null);
+
     try {
       const payload: Record<string, unknown> = {};
 
@@ -409,17 +429,33 @@ function App() {
 
       payload.line_items = parsedLineItems;
 
-      await apiRequest(`/api/documents/${selectedId}/corrections`, {
+      const saved = await apiRequest<{
+        duplicate_invoice_detected?: boolean;
+        validation?: { requires_review?: boolean; issues?: { message: string }[] };
+      }>(`/api/documents/${selectedId}/corrections`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
 
+      const remaining = saved.validation?.issues ?? [];
+      const resultText = saved.validation?.requires_review
+        ? `Saved. Still needs review: ${remaining.length} issue(s) remaining - ` +
+          remaining.map((issue) => issue.message).join(" | ")
+        : saved.duplicate_invoice_detected
+          ? "Saved. Validation checks passed, but another document has the same supplier and " +
+            "invoice number (duplicate), so this one stays in review. Delete the duplicate " +
+            "document, or change the invoice number if they are different invoices."
+          : "Saved. All validation checks passed.";
+
+      setSaveResult({ ok: true, text: resultText });
       setNotice("Corrections saved and validation rerun.");
       await loadDocuments();
       await loadDetail(selectedId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save corrections.");
+      const message = err instanceof Error ? err.message : "Could not save corrections.";
+      setSaveResult({ ok: false, text: message });
+      setError(message);
     } finally {
       setBusy(false);
     }
@@ -790,6 +826,12 @@ function App() {
                         />
                       </label>
 
+                      {saveResult && (
+                        <div className={`alert ${saveResult.ok ? "alert-success" : "alert-error"}`}>
+                          {saveResult.text}
+                        </div>
+                      )}
+
                       <div className="form-footer">
                         <span className="helper-text">Saving corrections reruns invoice validation.</span>
                         <button
@@ -916,7 +958,7 @@ function App() {
             {verification && (
               <div className="verification-result">
                 <div className="side-card-title">Verification result</div>
-                <pre>{JSON.stringify(verification, null, 2)}</pre>
+                <VerificationResult result={verification} />
               </div>
             )}
           </section>

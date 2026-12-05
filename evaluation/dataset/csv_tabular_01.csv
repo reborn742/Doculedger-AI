@@ -1,0 +1,2 @@
+Invoice Number,Invoice Date,Supplier,Customer,Currency,Description,Quantity,Unit Price,Amount,Subtotal,Tax,Total
+INV-2026-1071,2026-05-30,Bright Stationers,Umbrella Trading,USD,Paper A4,3,437.0,1311.0,1311.0,131.1,1442.1

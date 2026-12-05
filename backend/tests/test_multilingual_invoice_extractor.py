@@ -32,7 +32,10 @@ def test_exactly_ten_ocr_languages_are_configured():
         "chi_sim",
     }
 
-    assert len(DEFAULT_OCR_LANGUAGE.split("+")) == 10
+    # English only by default; the other nine languages are opt-in through
+    # DOCULEDGER_OCR_LANGUAGES.
+    assert DEFAULT_OCR_LANGUAGE == "eng"
+    assert set(DEFAULT_OCR_LANGUAGE.split("+")) <= set(SUPPORTED_OCR_LANGUAGES)
 
 
 @pytest.mark.parametrize(

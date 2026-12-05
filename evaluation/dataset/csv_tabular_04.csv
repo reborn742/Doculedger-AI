@@ -1,0 +1,2 @@
+Invoice Number,Invoice Date,Supplier,Customer,Currency,Description,Quantity,Unit Price,Amount,Subtotal,Tax,Total
+INV-2026-1074,2026-07-02,Apex Electronics,Stark Retail,BDT,USB Cable,3,203.0,609.0,609.0,91.35,700.35

@@ -1,0 +1,13 @@
+Invoice Number,INV-2026-1070
+Invoice Date,2026-01-05
+Supplier,Metro Hardware
+Customer,Example Services
+Currency,BDT
+
+Description,Quantity,Unit Price,Amount
+File Folder,1,62.0,62.0
+Desk Lamp,1,376.0,376.0
+
+Subtotal,438.0
+GST,21.9
+Grand Total,459.9

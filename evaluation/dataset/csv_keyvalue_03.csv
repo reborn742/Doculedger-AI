@@ -1,0 +1,14 @@
+Invoice Number,INV-2026-1069
+Invoice Date,2026-10-03
+Supplier,Delta Office Mart
+Customer,Globex Limited
+Currency,USD
+
+Description,Quantity,Unit Price,Amount
+Paper A4,14,245.0,3430.0
+Stapler,4,405.0,1620.0
+File Folder,8,213.0,1704.0
+
+Subtotal,6754.0
+GST,675.4
+Total Due,7429.4

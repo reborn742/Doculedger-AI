@@ -18,3 +18,4 @@ httpx
 pytest
 pytest-cov
 fastembed>=0.9,<1.0
+defusedxml

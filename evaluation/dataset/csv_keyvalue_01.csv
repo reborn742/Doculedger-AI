@@ -1,0 +1,13 @@
+Invoice Number,INV-2026-1067
+Invoice Date,2026-10-01
+Supplier,Apex Electronics
+Customer,Stark Retail
+Currency,USD
+
+Description,Quantity,Unit Price,Amount
+Notebook,2,86.0,172.0
+Keyboard,16,67.0,1072.0
+
+Subtotal,1244.0
+Tax,124.4
+Grand Total,1368.4

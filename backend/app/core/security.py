@@ -11,6 +11,7 @@ Environment (all optional; secure defaults noted):
 from __future__ import annotations
 
 import hmac
+import logging
 import os
 import threading
 import time
@@ -22,6 +23,9 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
 OPEN_PATHS = {"/health", "/docs", "/openapi.json", "/redoc"}
+DOC_PATHS = {"/docs", "/openapi.json", "/redoc"}
+
+logger = logging.getLogger(__name__)
 
 SIGNATURES: dict[str, tuple[bytes, ...]] = {
     ".pdf": (b"%PDF",),
@@ -70,6 +74,10 @@ class SecurityMiddleware(BaseHTTPMiddleware):
             q = self.hits[client]
             while q and now - q[0] > 60:
                 q.popleft()
+            if len(self.hits) > 10_000:
+                stale = [k for k, v in self.hits.items() if not v]
+                for key in stale:
+                    del self.hits[key]
             if len(q) >= self.rate:
                 return True
             q.append(now)
@@ -77,6 +85,8 @@ class SecurityMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
+        if path in DOC_PATHS and os.getenv("DISABLE_DOCS", "").lower() in {"1", "true", "yes"}:
+            return JSONResponse({"detail": "Not found."}, status_code=404)
         if request.method != "OPTIONS" and path not in OPEN_PATHS:
             if self.api_key:
                 supplied = request.headers.get("x-api-key", "")
@@ -88,8 +98,12 @@ class SecurityMiddleware(BaseHTTPMiddleware):
                     {"detail": "Too many requests."}, status_code=429, headers={"Retry-After": "60"}
                 )
             length = request.headers.get("content-length")
-            if request.method in {"POST", "PUT", "PATCH"} and length:
-                if length.isdigit() and int(length) > self.max_upload_bytes:
+            if request.method in {"POST", "PUT", "PATCH"}:
+                if length is None and request.headers.get("transfer-encoding"):
+                    return JSONResponse({"detail": "Content-Length is required."}, status_code=411)
+                if length is not None and not length.isdigit():
+                    return JSONResponse({"detail": "Invalid Content-Length."}, status_code=400)
+                if length and int(length) > self.max_upload_bytes:
                     return JSONResponse({"detail": "Request body too large."}, status_code=413)
 
         response = await call_next(request)
@@ -97,6 +111,11 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Cache-Control"] = "no-store"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        if path not in {"/docs", "/redoc"}:
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'none'; frame-ancestors 'none'"
+            )
         return response
 
 
@@ -106,6 +125,11 @@ def install_security(app: FastAPI) -> None:
         for o in os.getenv("CORS_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173").split(",")
         if o.strip()
     ]
+    if not os.getenv("API_KEY"):
+        logger.warning(
+            "API_KEY is not set: the API is open to anyone who can reach it. "
+            "Set API_KEY before exposing this service beyond localhost."
+        )
     app.add_middleware(
         SecurityMiddleware,
         api_key=os.getenv("API_KEY") or None,

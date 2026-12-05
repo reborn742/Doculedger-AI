@@ -57,7 +57,24 @@ class CrossDocumentVerifier:
             str(value).casefold(),
         ).strip()
 
-        return normalized or None
+        # "Acme Corp", "Acme Corporation" and "Acme Corporation Ltd."
+        # name the same company, so legal-form words are ignored.
+        legal_forms = {
+            "corporation",
+            "corp",
+            "incorporated",
+            "inc",
+            "limited",
+            "ltd",
+            "llc",
+            "company",
+            "co",
+            "gmbh",
+            "plc",
+        }
+        words = [w for w in normalized.split() if w not in legal_forms]
+
+        return " ".join(words) or normalized or None
 
     @staticmethod
     def _normalize_decimal(value: Any) -> Decimal | None:

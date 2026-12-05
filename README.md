@@ -27,6 +27,7 @@ AI-powered document intelligence for invoices: ingest PDFs, scans, images, Excel
 ## Architecture and docs
 
 - [Architecture](docs/architecture.md)
+- [Security](docs/security.md)
 - [Database schema](docs/database-schema.md)
 - [AI prompts and AI-assistance disclosure](docs/ai-prompts-and-disclosure.md)
 - [Evaluation report](evaluation/evaluation_report.md) and [method](evaluation/README.md)

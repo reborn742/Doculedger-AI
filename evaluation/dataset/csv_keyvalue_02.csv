@@ -1,0 +1,12 @@
+Invoice Number,INV-2026-1068
+Invoice Date,2026-03-06
+Supplier,Apex Electronics
+Customer,Globex Limited
+Currency,USD
+
+Description,Quantity,Unit Price,Amount
+Paper A4,20,336.0,6720.0
+
+Subtotal,6720.0
+VAT,1008.0
+Total,7728.0

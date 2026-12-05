@@ -1,4 +1,4 @@
-﻿
+
 from __future__ import annotations
 
 import re
@@ -321,6 +321,10 @@ class InvoiceExtractor:
             if line.strip(" \t\f\v\r")
         ]
 
+        # OCR often reads table borders as isolated "|" characters.
+        lines = [self._clean_ocr_pipes(line) for line in lines]
+        lines = [line for line in lines if line]
+
         values: dict[str, object] = {}
 
         # Extract explicitly labeled fields.
@@ -391,6 +395,28 @@ class InvoiceExtractor:
 
             self._add_evidence(result, field_name, source_line)
 
+        # Customer fallback: label alone on a line, or a doubled Bill To /
+        # Ship To name when OCR lost the white-on-dark column headings.
+        if "customer_name" not in values:
+            customer = self._extract_unlabeled_customer(lines)
+
+            if customer is not None:
+                value, source_line = customer
+                values["customer_name"] = value
+                self._add_evidence(result, "customer_name", source_line)
+
+        # Colon-less totals ("Sales Tax (20%) $33.20") when OCR dropped ":".
+        for field_name in ("subtotal", "tax", "total"):
+            if field_name in values:
+                continue
+
+            lenient = self._extract_lenient_amount(lines, field_name)
+
+            if lenient is not None:
+                amount, source_line = lenient
+                values[field_name] = amount
+                self._add_evidence(result, field_name, source_line)
+
         # Receipt number fallback.
         if "invoice_number" not in values:
             receipt_number = self._extract_receipt_number(lines)
@@ -424,6 +450,15 @@ class InvoiceExtractor:
 
             if supplier is not None:
                 value, source_line = supplier
+                values["supplier_name"] = value
+                self._add_evidence(result, "supplier_name", source_line)
+
+        # Supplier fallback: the payee in the bank details is the supplier.
+        if "supplier_name" not in values:
+            payee = self._extract_payee_supplier(lines)
+
+            if payee is not None:
+                value, source_line = payee
                 values["supplier_name"] = value
                 self._add_evidence(result, "supplier_name", source_line)
 
@@ -512,6 +547,18 @@ class InvoiceExtractor:
             )
 
         values["line_items"] = line_items
+
+        # Flag rows whose quantity x unit price does not match the amount
+        # (typically an OCR misread). The value is not changed.
+        inconsistent = self._inconsistent_line_items(line_items)
+
+        if inconsistent:
+            self._add_uncertain(
+                result,
+                "line_items",
+                "Line item quantity x unit price does not match the amount "
+                "(possible OCR error): " + "; ".join(inconsistent),
+            )
 
         result.invoice = InvoiceData(**values)
 
@@ -636,6 +683,176 @@ class InvoiceExtractor:
 
         return None
 
+    @staticmethod
+    def _clean_ocr_pipes(line: str) -> str:
+        cleaned = re.sub(r"(?:^|(?<=\s))[|¦]+(?=\s|$)", " ", line)
+        return re.sub(r"[ \t]+", " ", cleaned).strip()
+
+    @staticmethod
+    def _repeated_phrase(text: str) -> str | None:
+        """Return X when text starts with the same phrase X twice."""
+        words = text.split()
+
+        for size in range(2, len(words) // 2 + 1):
+            first = " ".join(words[:size])
+            second = " ".join(words[size : 2 * size])
+
+            if first.casefold() == second.casefold() and not re.search(
+                r"\d", first
+            ):
+                return first
+
+        return None
+
+    @classmethod
+    def _trim_to_company_suffix(cls, candidate: str) -> str | None:
+        """Cut trailing address/OCR junk after a legal suffix word."""
+        match = re.match(
+            r"^(?P<name>.*?\b(?:corporation|corp|incorporated|inc|ltd|"
+            r"limited|llc|gmbh|company)\b\.?)(?P<rest>\s+.+)$",
+            candidate,
+            re.IGNORECASE,
+        )
+
+        if not match:
+            return None
+
+        rest = match.group("rest").strip()
+        tokens = rest.split()
+
+        if re.search(r"[\d,]", rest) or all(len(t) <= 3 for t in tokens):
+            return match.group("name").strip()
+
+        return None
+
+    @classmethod
+    def _extract_unlabeled_customer(
+        cls,
+        lines: list[str],
+    ) -> tuple[str, str] | None:
+        label_only = re.compile(
+            r"^(?:bill(?:ed)?\s+to|sold\s+to|customer|buyer|client)\s*:?\s*$",
+            re.IGNORECASE,
+        )
+
+        for index, line in enumerate(lines[:-1]):
+            next_line = lines[index + 1]
+
+            if label_only.match(line) and ":" not in next_line:
+                phrase = cls._repeated_phrase(next_line) or next_line
+                return phrase.strip(), next_line
+
+            phrase = cls._repeated_phrase(line)
+
+            if (
+                phrase is not None
+                and ":" not in line
+                and re.match(r"^\d{1,6}\s+\S", next_line)
+            ):
+                return phrase, line
+
+        return None
+
+    @classmethod
+    def _extract_payee_supplier(
+        cls,
+        lines: list[str],
+    ) -> tuple[str, str] | None:
+        pattern = re.compile(
+            r"^(?:account\s+name|account\s+holder|beneficiary(?:\s+name)?|"
+            r"payee|pay\s+to)\s*:\s*(.+?)\s*$",
+            re.IGNORECASE,
+        )
+
+        for line in lines:
+            match = pattern.match(line)
+
+            if match and not re.search(r"\d{4,}", match.group(1)):
+                return match.group(1).strip(), line
+
+        return None
+
+    @classmethod
+    def _extract_lenient_amount(
+        cls,
+        lines: list[str],
+        field_name: str,
+    ) -> tuple[Decimal, str] | None:
+        labels = {
+            "subtotal": r"(?:sub\s*total)",
+            "tax": r"(?:sales\s+tax|tax|vat|gst)(?:\s*\([^)]*\))?",
+            "total": r"(?:grand\s+total|total(?:\s+due)?)",
+        }
+        pattern = re.compile(
+            rf"(?:^|\s){labels[field_name]}\s+[$€£]\s*(\d[\d.,]*)\s*$",
+            re.IGNORECASE,
+        )
+
+        for line in lines:
+            match = pattern.search(line)
+
+            if match:
+                amount = cls._parse_amount(match.group(1))
+
+                if amount is not None:
+                    return amount, line
+
+        return None
+
+    @staticmethod
+    def _inconsistent_line_items(items: list[InvoiceLineItem]) -> list[str]:
+        problems: list[str] = []
+
+        for item in items:
+            if (
+                item.quantity is None
+                or item.unit_price is None
+                or item.amount is None
+                or item.discount is not None
+            ):
+                continue
+
+            expected = item.quantity * item.unit_price
+            candidates = [expected]
+
+            if item.tax_rate is not None:
+                candidates.append(expected * (1 + item.tax_rate / 100))
+
+            if not any(abs(c - item.amount) <= Decimal("0.02") for c in candidates):
+                problems.append(item.description or item.source_text or "?")
+
+        return problems
+
+    @staticmethod
+    def _repair_noisy_numbered_row(line: str) -> str | None:
+        """Repair an OCR-damaged quantity token in a numbered table row.
+
+        Only accepted by the caller when quantity x unit price matches
+        the printed amount, so no value is invented.
+        """
+        match = re.match(
+            r"^(?P<n>\d{1,3})\s+(?P<desc>.+?)\s+(?P<q>\S{1,3})\s+"
+            r"(?P<up>\d[\d.,]*)\s+(?P<rate>\d{1,2}(?:[.,]\d+)?\s*%)\s+"
+            r"(?P<amt>\d[\d.,]*)\s*$",
+            line,
+        )
+
+        if not match:
+            return None
+
+        token = re.sub(r"^[^\w|!]+|[^\w|!]+$", "", match.group("q"))
+        if token and not any(ch.isdigit() for ch in token) and set(token) <= set("lIi|!"):
+            token = "1"
+        token = token.translate(str.maketrans("lIi|!Oo", "1111000"))
+
+        if not token.isdigit():
+            return None
+
+        return (
+            f"{match.group('n')} {match.group('desc')} {token} "
+            f"{match.group('up')} {match.group('rate')} {match.group('amt')}"
+        )
+
     @classmethod
     def _extract_receipt_number(
         cls,
@@ -674,6 +891,23 @@ class InvoiceExtractor:
             # Lines such as 'Customer: X' or 'Bill To: X' belong to other fields.
             if re.match(r"^[A-Za-z][A-Za-z .#/]{0,30}\s*[:：]\s*\S", candidate):
                 continue
+
+            # A doubled Bill To / Ship To value is not a supplier.
+            if cls._repeated_phrase(candidate) is not None:
+                continue
+
+            # "Acme Corporation New York, NY 10001" -> "Acme Corporation"
+            trimmed = cls._trim_to_company_suffix(candidate)
+
+            if trimmed is not None:
+                if re.search(
+                    r"\b(?:customer|client|buyer|bill|ship|sold)\b",
+                    trimmed,
+                    re.IGNORECASE,
+                ) or not re.match(r"^[A-Za-z][A-Za-z0-9&.'-]{2,}", trimmed):
+                    continue
+
+                candidate = trimmed
 
             if cls.SUPPLIER_SUFFIX_PATTERN.search(candidate):
                 if re.search(r"\d{4,}", candidate):
@@ -1061,6 +1295,27 @@ class InvoiceExtractor:
         # VAT percentage and line amount.
         for index, line in enumerate(lines):
             match = cls.NUMBERED_LINE_ITEM_PATTERN.match(line)
+
+            if not match:
+                repaired = cls._repair_noisy_numbered_row(line)
+                repaired_match = (
+                    cls.NUMBERED_LINE_ITEM_PATTERN.match(repaired)
+                    if repaired
+                    else None
+                )
+
+                if repaired_match is not None:
+                    q = cls._parse_amount(repaired_match.group("quantity"))
+                    u = cls._parse_amount(repaired_match.group("unit_price"))
+                    a = cls._parse_amount(repaired_match.group("amount"))
+
+                    if (
+                        q is not None
+                        and u is not None
+                        and a is not None
+                        and abs(q * u - a) <= Decimal("0.02")
+                    ):
+                        match = repaired_match
 
             if not match:
                 continue
